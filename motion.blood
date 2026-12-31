@@ -33,6 +33,10 @@ priv struct Fighter {
     aim: math.Vec3 = math.Vec3.Z
     strafe: f32 = 1.0
     roam: u64 = 0
+    check_pos: math.Vec3 = math.Vec3.ZERO
+    blocked: i32 = 0
+    detour: i32 = 0
+    diversion: math.Vec3 = math.Vec3.ZERO
 }
 
 @derive(Copy)
@@ -204,7 +208,10 @@ priv fn walk(mut f: Fighter, a: Arena, wish: math.Vec3, jump: bool, speed: f32) 
         let accel: f32 = if f.ground { 13.5 } else { 2.0 }
         let inc = (speed * intent - flat.dot(dir)).clamp(0.0, accel * STEP * speed)
         flat = flat.add(dir.scale(inc))
-        if flat.length_sq() > 289.0 { flat = flat.normalize_or_zero().scale(17.0) }
+        // Preserve the launch speed of long ballistic transfers. Air
+        // input may turn the velocity but cannot cut it to running pace.
+        let cap = if a.mesh.active && !f.ground { pace.max(17.0) } else { 17.0f32 }
+        if flat.length_sq() > cap * cap { flat = flat.normalize_or_zero().scale(cap) }
     }
     f.v.x = flat.x
     f.v.z = flat.z

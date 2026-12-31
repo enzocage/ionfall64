@@ -95,6 +95,8 @@ priv fn waypoint(mut nav: Routes, start: math.Vec3, end: math.Vec3) -> math.Vec3
     let src = nearest(nav.grid, start)
     let goal = nearest(nav.grid, end)
     if src == goal || goal == NO_NODE || src == NO_NODE { return end }
+    let source = nav.grid[src]
+    if source.degree == 1 && source.p.distance_sq(nav.grid[source.edges[0]].p) > 10.0 { return source.p }
     for p in mut nav.prev { p = NO_NODE }
     nav.prev[src] = src
     nav.queue.clear()
@@ -128,16 +130,19 @@ priv fn waypoint(mut nav: Routes, start: math.Vec3, end: math.Vec3) -> math.Vec3
 // friction and weapon impulses still apply to every fighter.
 priv fn safe_deck(a: Arena, p: math.Vec3) -> bool {
     let q = p.add(math.Vec3.Y.scale(0.42))
-    let y = floor_at(a, q)
     if a.mesh.active {
-        if y < a.mesh.bottom || y < p.y - 14.0 { return false }
+        // Player-clip surfaces include grates that let shots through. A
+        // line-of-fire trace here would see the hazard below the bridge.
+        let hit = trace_world(a.mesh, q, math.Vec3.NEG_Y, true, 36.0)
+        let y = q.y - hit.time
+        if hit.time >= 36.0 || y < a.mesh.bottom { return false }
         let foot = math.Vec3.new(p.x, y, p.z)
         for danger in a.mesh.danger {
             if overlaps(foot, danger.bounds, RADIUS, HEIGHT) { return false }
         }
         return true
     }
-    y >= 0.0
+    floor_at(a, q) >= 0.0
 }
 
 priv fn dodge(a: Arena, f: Fighter, dir: math.Vec3) -> math.Vec3 {

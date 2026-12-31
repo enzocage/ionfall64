@@ -15,7 +15,7 @@ function mapSpatial(scene){
       buckets.get(index).push(hull);
     }
   }
-  function column(x,z,r=.39,height=1.84){
+  function column(x,z,r=.39,height=1.84,at=null){
     const intervals=[];
     outer: for(const h of buckets.get(key(bin(x),bin(z)))||[]){
       if(x+r<=h[0]||x-r>=h[3]||z+r<=h[2]||z-r>=h[5])continue;
@@ -29,8 +29,11 @@ function mapSpatial(scene){
         else if(dy<0)continue outer;
         if(min>=max)continue outer;
       }
-      intervals.push([min,max,slope]);
+      if(at!==null){
+        if(at>min+.002&&at<max-.002)return false;
+      }else intervals.push([min,max,slope]);
     }
+    if(at!==null)return true;
     const floors=[];
     for(const [,hi,ny] of intervals){
       if(ny<.63||intervals.some(([lo,top])=>lo<hi-.002&&top>hi+.002))continue;
@@ -143,14 +146,32 @@ function compileRoutes(scene){
     }
     return index;
   }
-  const inReach=(p,q,k)=>p[0]>q[k]-.18&&p[0]<q[k+3]+.18&&p[2]>q[k+2]-.18&&p[2]<q[k+5]+.18&&p[1]<q[k+4]+.2&&p[1]>q[k]-1.68;
+  const inReach=(p,q,k)=>p[0]>q[k]-.18&&p[0]<q[k+3]+.18&&p[2]>q[k+2]-.18&&p[2]<q[k+5]+.18&&p[1]<q[k+4]+.2&&p[1]>q[k+1]-1.68;
+  // Project ballistic arcs until the first reachable deck on descent.
+  // Connecting the apex to a nearby ledge can link a pad straight back
+  // into a second launcher on the wrong side of an orbital arena.
+  const touch=new Map();
+  function landing(pad){
+    const t=pad[4]/25;
+    let last=pad[1]+.5*pad[4]*t;
+    for(let k=1;k<360;k++){
+      const time=t+k/80,x=pad[0]+pad[3]*time,z=pad[2]+pad[5]*time;
+      const y=pad[1]+(pad[4]-12.5*time)*time;
+      const chained=scene.pads.find(q=>q!==pad&&inReach([x,y,z],q,6));
+      if(chained)return near(chained);
+      const level=column(x,z).filter(h=>h<=last+.09&&h>=y-.05);
+      if(level.length)return near([x,Math.max(...level),z]);
+      last=y;
+    }
+    return near([pad[0]+pad[3]*t*1.95,pad[1],pad[2]+pad[5]*t*1.95]);
+  }
   for(const {p,i,edges} of nodes){
     const gate=scene.gates.find(g=>inReach(p,g,7));
     const pad=scene.pads.find(g=>inReach(p,g,6));
     if(gate){edges.push(near(gate.slice(3,6)));continue;}
     if(pad){
-      const t=pad[4]/25;
-      edges.push(near([pad[0]+pad[3]*t*1.35,pad[1]+.5*pad[4]*t,pad[2]+pad[5]*t*1.35]));
+      if(!touch.has(pad))touch.set(pad,landing(pad));
+      edges.push(touch.get(pad));
       continue;
     }
     for(const k of [-1,1,-w,w,-w-1,-w+1,w-1,w+1]){
@@ -159,10 +180,16 @@ function compileRoutes(scene){
       let best=-1,dy=-Infinity;
       for(const node of other){
         const q=node.p,d=q[1]-p[1];
-        if(d>1.3||d< -11||d<=dy||Math.abs(q[0]-p[0])>1.1)continue;
+        if(d>1.3||d< -32||d<=dy||Math.abs(q[0]-p[0])>1.1)continue;
+        // Reject routes that cut through a handrail or drop through the
+        // solid edge of an overpass into a room on the lower storey.
+        const mid=middleOf(p,q),top=Math.max(p[1],q[1]);
+        if(!column(mid[0],mid[2],.385,1.84,top+.035))continue;
+        if(d<-.55&&!column(q[0],q[2],.39,1.84,p[1]+.01))continue;
+        if(d>.55&&!column(p[0],p[2],.39,1.84,q[1]+.01))continue;
         if(Math.abs(k)===w+1||Math.abs(k)===w-1){
-          const mid=middleOf(p,q),ground=column(mid[0],mid[2],.37);
-          if(!ground.some(v=>v<=Math.max(p[1],q[1])+.57&&v>=Math.min(p[1],q[1])-.6))continue;
+          const ground=column(mid[0],mid[2],.37);
+          if(!ground.some(v=>v<=top+.57&&v>=Math.min(p[1],q[1])-.6))continue;
         }
         best=node.id;dy=d;
       }

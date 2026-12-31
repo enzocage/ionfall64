@@ -158,7 +158,7 @@ priv fn think(mut m: Match, who: u64, mut f: Fighter) {
         let forward: f32 = if closest > 10.0 { 0.83 } else if closest < 4.0 { -0.75 } else { 0.0 }
         f.walk_to = f.p.add(sight(f.yaw, 0.0).scale(forward * 4.0)).add(
             sight(f.yaw + std.f32.HALF_PI, 0.0).scale(f.strafe * 2.45))
-    } else {
+    } else if m.mode < FLAGS {
         if chase != who && (m.ticks / 360 + who.to_i32()) % 3 != 0 {
             to = m.fighters[chase].p
         } else if f.p.distance_sq(to) < 3.0 || m.arena.drops[f.roam].respawn != 0 {
@@ -174,11 +174,27 @@ priv fn think(mut m: Match, who: u64, mut f: Fighter) {
         let goal = destination(m, who)
         if f.p.distance_sq(goal) > 4.0 || target == who {
             f.walk_to = waypoint(mut m.nav, f.p, goal)
+            if f.p.distance_sq(goal) < 6.25 && clear_path(m.arena, middle(f), goal.add(math.Vec3.Y)) {
+                f.walk_to = goal
+            }
             if target == who {
                 let diff = f.walk_to.sub(f.p)
                 f.yaw = diff.x.atan2(diff.z)
             }
         }
+    }
+    if m.arena.mesh.active && f.ground && f.launch == 0 {
+        if f.p.distance_sq(f.check_pos) < 0.18 && f.p.distance_sq(f.walk_to) > 0.65 {
+            f.blocked += 1
+        } else { f.blocked = 0 }
+        if f.blocked >= 3 {
+            f.blocked = 0
+            let side = if m.rng.unit_f32() > 0.5 { 1.0f32 } else { -1.0f32 }
+            let dir = math.Vec3.Y.cross(f.walk_to.sub(f.p)).normalize_or_zero()
+            f.diversion = f.p.add(dir.scale(side * 2.3))
+            f.detour = 43
+        }
+        f.check_pos = f.p
     }
     f.target = target
     f.think = 19 - m.skill.to_i32() * 4 + m.rng.range_i32(0, 5)
@@ -192,11 +208,21 @@ priv fn ai(mut m: Match, who: u64) {
     f.think -= 1
     if f.focus > 0 { f.focus -= 1 }
     let d = f.walk_to.sub(f.p)
+    if f.detour > 0 {
+        d = f.diversion.sub(f.p)
+        f.detour -= 1
+        if f.detour == 0 { f.think = 0 }
+    }
     let flat = math.Vec3.new(d.x, 0.0, d.z)
-    let room = !m.arena.open && m.arena.theme != 5
-    let jump = f.ground && (d.y > 0.5 || (room && m.rng.unit_f32() < 0.0016))
+    let room = !m.arena.open && m.arena.theme != 5 && !m.arena.mesh.active && m.mode < FLAGS
+    let leap = if m.arena.mesh.active {
+        d.y > 0.59 && d.y < 1.65 && flat.length_sq() < 3.2 &&
+            trace_world(m.arena.mesh, f.p.add(math.Vec3.Y.scale(0.56)), flat, true, 1.0).time < 1.0
+    } else { d.y > 0.5 }
+    let jump = f.ground && (f.detour == 42 || leap || (room && m.rng.unit_f32() < 0.0016))
     let wish = if f.launch > 0 { math.Vec3.ZERO } else { dodge(m.arena, f, flat.normalize_or_zero()) }
-    let event = walk(mut f, m.arena, wish, jump, 4.3 + m.skill.to_f32() * 1.25)
+    let pace = if m.mode >= FLAGS { 6.7f32 } else { 4.3f32 }
+    let event = walk(mut f, m.arena, wish, jump, pace + m.skill.to_f32() * 1.25)
     if event == 9 { sound(mut m, event, f.p, 0.78) }
     let shooting = f.target != who && f.focus == 0 && f.delay == 0 && f.think >= 0
         && m.fighters[f.target].dead == 0 && (m.ticks > 90 || m.fighters[0].safety == 0)
