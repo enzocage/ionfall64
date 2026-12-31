@@ -10,3 +10,5 @@ const data=Buffer.concat([
   join(robots),join([0,1,2,3,4,5,6,7].map(pickup)),join(frames.map(weapon)),burst().buf,letters
 ]);
 write('build/atlas.bin',data);
+import {cover} from './cover.mjs';
+write('build/cover.bin',cover().buf);
