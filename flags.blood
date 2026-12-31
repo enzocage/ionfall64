@@ -1,0 +1,183 @@
+namespace ionfall64
+
+priv const FLAGS: u32 = 4
+priv const ONE_FLAG: u32 = 5
+priv const NO_CARRIER: u64 = 6
+
+@derive(Copy)
+priv struct Banner {
+    home: math.Vec3 = math.Vec3.ZERO
+    p: math.Vec3 = math.Vec3.ZERO
+    carrier: u64 = NO_CARRIER
+    dropped: i32 = 0
+}
+
+priv struct Objectives {
+    flags: [Banner; 3] = [Banner {}; 3]
+    score: [i32; 2] = [0; 2]
+    message: u32 = 0
+    age: i32 = 0
+    alarm: i32 = 0
+    assist: i32 = 0
+    calls: u32 = 0
+}
+
+priv fn teammate(m: Match, who: u64, other: u64) -> bool {
+    m.mode >= FLAGS && who != other && who % 2 == other % 2
+}
+
+priv fn objectives(a: Arena) -> Objectives {
+    let c = Objectives {}
+    let blue = a.starts[0].p
+    let red = blue
+    if a.mesh.bases.len() == 2 {
+        blue = a.mesh.bases[0]
+        red = a.mesh.bases[1]
+    } else {
+        for s in a.starts {
+            if s.p.distance_sq(blue) > red.distance_sq(blue) { red = s.p }
+        }
+    }
+    let center = blue.lerp(red, 0.5)
+    let middle = a.drops[0].p
+    for d in a.drops {
+        if d.p.distance_sq(center) < middle.distance_sq(center) { middle = d.p }
+    }
+    c.flags[0] = Banner { home: blue, p: blue }
+    c.flags[1] = Banner { home: red, p: red }
+    c.flags[2] = Banner { home: middle, p: middle }
+    c
+}
+
+// Choose distinct team starts in order of distance from the authentic base.
+priv fn team_start(a: Arena, c: Objectives, id: u64) -> u64 {
+    let home = c.flags[id % 2].home
+    let rank: [u64; 3] = [0; 3]
+    let scores = [NOTHING; 3]
+    for i in 0..a.starts.len() {
+        let d = a.starts[i].p.distance(home)
+        let candidate = i
+        for k in 0..3u64 {
+            if d >= scores[k] { continue }
+            let old = rank[k]
+            let previous = scores[k]
+            rank[k] = candidate
+            scores[k] = d
+            candidate = old
+            d = previous
+        }
+    }
+    rank[id / 2]
+}
+
+priv fn announce_flag(mut m: Match, id: u32, at: math.Vec3) {
+    m.ctf.message = id
+    m.ctf.age = 155
+    m.ctf.calls += 1
+    callout(mut m, id)
+    sound(mut m, if id == 75 || id == 79 { 20 } else { 15 }, at, 1.0)
+}
+
+priv fn send_home(mut m: Match, flag: u64, speak: bool) {
+    let base = m.ctf.flags[flag].home
+    m.ctf.flags[flag] = Banner { home: base, p: base }
+    if speak && flag < 2 { announce_flag(mut m, if flag == 0 { 74 } else { 78 }, base) }
+}
+
+priv fn flag_loss(mut m: Match, victim: u64, owner: u64) {
+    let p = m.fighters[victim].p
+    let flag = if m.mode == ONE_FLAG { 2u64 } else { 1 - victim % 2 }
+    if m.ctf.flags[flag].carrier == victim {
+        let end = if m.mode == ONE_FLAG { 1 - victim % 2 } else { victim % 2 }
+        if p.distance_sq(m.ctf.flags[end].home) < 15.0 { callout(mut m, 72) }
+        let y = floor_at(m.arena, p)
+        if p.y < m.arena.mesh.bottom || y < m.arena.mesh.bottom || m.fighters[victim].burn > 0 {
+            send_home(mut m, flag, true)
+        } else {
+            m.ctf.flags[flag].p = math.Vec3.new(p.x, y, p.z)
+            m.ctf.flags[flag].carrier = NO_CARRIER
+            m.ctf.flags[flag].dropped = 1800
+        }
+        if owner == 0 && victim != 0 { m.ctf.assist = m.ticks + 1200 }
+    } else if owner == 0 && victim != 0 && p.distance_sq(m.ctf.flags[0].home) < 100.0 {
+        callout(mut m, 71)
+    }
+}
+
+priv fn capture(mut m: Match, id: u64, target: u64) {
+    let team = id % 2
+    let p = m.fighters[id].p
+    m.ctf.score[team] += 1
+    send_home(mut m, target, false)
+    announce_flag(mut m, if team == 0 { 75 } else { 79 }, p)
+    sparks(mut m, p.add(math.Vec3.Y), if team == 0 { 3 } else { 10 }, 34, 8.0)
+    if team == 0 && id != 0 && m.ctf.assist > m.ticks {
+        callout(mut m, 70)
+        m.ctf.assist = 0
+    }
+    if m.ctf.score[team] >= m.limit { m.winner = team.to_i32() }
+}
+
+priv fn flag_tick(mut m: Match) {
+    m.ctf.age = std.num.max(0, m.ctf.age - 1)
+    for k in 0..3u64 {
+        let state = m.ctf.flags[k]
+        if state.carrier < NO_CARRIER {
+            m.ctf.flags[k].p = m.fighters[state.carrier].p
+        } else if state.dropped > 0 {
+            m.ctf.flags[k].dropped -= 1
+            if state.dropped == 1 { send_home(mut m, k, true) }
+        }
+    }
+    for i in 0..m.fighters.len() {
+        if m.fighters[i].dead != 0 { continue }
+        let pos = m.fighters[i].p
+        let team = i % 2
+        let other = if m.mode == ONE_FLAG { 2u64 } else { 1 - team }
+        let goal = if m.mode == ONE_FLAG { 1 - team } else { team }
+        let own = m.ctf.flags[team]
+        if m.mode == FLAGS && own.dropped > 0 && pos.distance_sq(own.p) < 2.6 {
+            send_home(mut m, team, true)
+            if i == 0 { m.ctf.assist = m.ticks + 1200 }
+        }
+        let flag = m.ctf.flags[other]
+        if flag.carrier == NO_CARRIER && pos.distance_sq(flag.p) < 2.6 {
+            m.ctf.flags[other].carrier = i
+            m.ctf.flags[other].dropped = 0
+            m.fighters[i].safety = 0
+            m.fighters[i].think = 0
+            let id: u32 = if i == 0 { 82 }
+                else if team == 0 { if m.mode == ONE_FLAG { 80 } else { 81 } }
+                else if m.mode == ONE_FLAG { 76 } else { 77 }
+            announce_flag(mut m, id, pos)
+        } else if flag.carrier == i && pos.distance_sq(m.ctf.flags[goal].home) < 3.5 {
+            if m.mode == ONE_FLAG || (own.carrier == NO_CARRIER && own.dropped == 0) {
+                capture(mut m, i, other)
+                if m.winner >= 0 { return }
+            }
+        } else if team == 1 && m.ticks > m.ctf.alarm && pos.distance_sq(m.ctf.flags[0].home) < 48.0 {
+            callout(mut m, 73)
+            m.ctf.alarm = m.ticks + 1500
+        }
+    }
+}
+
+priv fn destination(m: Match, id: u64) -> math.Vec3 {
+    let team = id % 2
+    let own = m.ctf.flags[team]
+    let enemy = m.ctf.flags[1 - team]
+    if m.mode == ONE_FLAG {
+        let neutral = m.ctf.flags[2]
+        if neutral.carrier == id { return enemy.home }
+        if neutral.carrier < NO_CARRIER && neutral.carrier % 2 == team { return enemy.home }
+        return neutral.p
+    }
+    if enemy.carrier == id {
+        if own.carrier < NO_CARRIER && m.fighters[id].p.distance_sq(own.home) < 12.0 { return own.p }
+        return own.home
+    }
+    if own.dropped > 0 || own.carrier < NO_CARRIER { return own.p }
+    if enemy.carrier < NO_CARRIER { return enemy.p }
+    if id >= 4 && m.fighters[id].p.distance_sq(own.home) > 36.0 { return own.home }
+    enemy.p
+}

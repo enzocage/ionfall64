@@ -71,6 +71,7 @@ priv struct Match {
     last_frag: i32 = -1000
     frag_mark: i32 = 4
     precision: u32 = 0
+    ctf: Objectives
 }
 
 priv fn spawn(start: Start, mode: u32) -> Fighter {
@@ -93,8 +94,11 @@ priv fn from_arena(move arena: Arena, move nav: Routes, mode: u32, skill: u32, b
     let map_id = arena.theme
     let roster = Vec.new<Fighter>()
     let count = if mode == 1 || mode == SPLIT { 2u64 } else { std.num.clamp(bots, 1, 5).to_u64() + 1 }
+    let ctf = if mode >= FLAGS { objectives(arena) } else { Objectives {} }
+    if mode >= FLAGS { count = (count / 2) * 2 }
     for i in 0..count {
-        let pos = if mode == SPLIT && map_id == 0 && !arena.mesh.active && i == 1 { 6u64 } else { i }
+        let pos = if mode >= FLAGS { team_start(arena, ctf, i) }
+            else if mode == SPLIT && map_id == 0 && !arena.mesh.active && i == 1 { 6u64 } else { i }
         let f = spawn(arena.starts[pos % arena.starts.len()], mode)
         f.think = 6 * i.to_i32()
         f.roam = (i + 3) % arena.drops.len()
@@ -110,7 +114,7 @@ priv fn from_arena(move arena: Arena, move nav: Routes, mode: u32, skill: u32, b
         }
         roster.push(move f)
     }
-    Match { arena, nav, fighters: roster, rockets: [], trails: [], motes: [], sounds: [],
+    Match { arena, nav, ctf, fighters: roster, rockets: [], trails: [], motes: [], sounds: [],
         rng: std.rand.seeded(seed), limit, skill, mode }
 }
 
@@ -153,12 +157,13 @@ priv fn age_fx(mut m: Match) {
         bit.v.y -= STEP * 12.0
         bit.p = bit.p.add(bit.v.scale(STEP))
     }
-    m.motes.retain { bit => bit.life > 0 && bit.p.y >= 0.0 }
+    let bottom = if m.arena.mesh.active { m.arena.mesh.bottom } else { 0.0 }
+    m.motes.retain { bit => bit.life > 0 && bit.p.y >= bottom }
     if m.notice_age > 0 { m.notice_age -= 1 }
 }
 
 priv fn damage(mut m: Match, victim: u64, owner: u64, points: i32, push: math.Vec3) {
-    if m.fighters[victim].dead > 0 || m.fighters[victim].safety > 0 { return }
+    if teammate(m, owner, victim) || m.fighters[victim].dead > 0 || m.fighters[victim].safety > 0 { return }
     let previous = m.fighters[victim].life
     let dmg = if owner == victim { points / 2 } else { points }
     let absorb = std.num.min(m.fighters[victim].shield, dmg * 2 / 3)
@@ -210,10 +215,11 @@ priv fn damage(mut m: Match, victim: u64, owner: u64, points: i32, push: math.Ve
         m.streak = 0
         m.notice_age = 0
     }
-    frag_voice(mut m, victim, owner)
+    if m.mode >= FLAGS { flag_loss(mut m, victim, owner) }
+    else { frag_voice(mut m, victim, owner) }
     sparks(mut m, pos, 2, 36, 5.2)
     sound(mut m, 11, pos, 0.92)
-    if m.fighters[owner].frags >= m.limit && m.winner < 0 { m.winner = owner.to_i32() }
+    if m.mode < FLAGS && m.fighters[owner].frags >= m.limit && m.winner < 0 { m.winner = owner.to_i32() }
 }
 
 priv fn explosion(mut m: Match, r: Missile, pos: math.Vec3) {
@@ -239,7 +245,7 @@ priv fn fly(mut m: Match) {
         let travel: f32 = 28.0 * STEP
         let hit = wall_hit(m.arena, r.origin, r.dir)
         for i in 0..m.fighters.len() {
-            if i == r.owner || m.fighters[i].dead > 0 { continue }
+            if i == r.owner || teammate(m, r.owner, i) || m.fighters[i].dead > 0 { continue }
             hit = hit.min(body_hit(m.fighters[i], r.origin, r.dir))
         }
         if hit <= travel || r.life <= 0 {
@@ -284,10 +290,10 @@ priv fn shot(mut m: Match, shooter: u64, aim: math.Vec3) {
             dir = dir.add(math.Vec3.new(m.rng.range_f32(-0.096, 0.096),
                 m.rng.range_f32(-0.09, 0.09), m.rng.range_f32(-0.096, 0.096))).normalize_or_zero()
         }
-        let hit = wall_hit(m.arena, source, dir).min(60.0)
+        let hit = wall_hit(m.arena, source, dir).min(if m.arena.mesh.active { 192.0 } else { 60.0 })
         let target = shooter
         for i in 0..m.fighters.len() {
-            if i == shooter || m.fighters[i].dead > 0 || m.fighters[i].safety > 0 { continue }
+            if i == shooter || teammate(m, shooter, i) || m.fighters[i].dead > 0 || m.fighters[i].safety > 0 { continue }
             let t = body_hit(m.fighters[i], source, dir)
             if t < hit {
                 hit = t

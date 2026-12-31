@@ -6,7 +6,7 @@ class Engine {
     this.packet=e.blood_alloc(10000,16);
     this.screen=e.blood_alloc(32000,16);
     this.sound=e.blood_alloc(48*3*4,16);
-    this.info=e.blood_alloc(32*4,16);
+    this.info=e.blood_alloc(38*4,16);
     const ptr=e.blood_alloc(atlas.length,16);
     new Uint8Array(e.memory.buffer,ptr,atlas.length).set(atlas);
     this.handle=e.ion_init(ptr,atlas.length);
@@ -34,8 +34,8 @@ class Engine {
     return this.e.ion_step(this.handle,flags,weapon,turn,tilt,forward,side);
   }
   stats() {
-    this.e.ion_stats(this.handle,this.info,32);
-    return new Int32Array(this.e.memory.buffer,this.info,32).slice();
+    this.e.ion_stats(this.handle,this.info,38);
+    return new Int32Array(this.e.memory.buffer,this.info,38).slice();
   }
   sounds() {
     const n=this.e.ion_sound(this.handle,this.sound,144);

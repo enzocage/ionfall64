@@ -1,7 +1,7 @@
 // Fields and strides for the read-only numeric cartridge sent to Blood.
 // Inputs are the output of the parser above, never executable map code.
 const SCENE_LAYOUT={vertices:7,tris:7,draw:9,planes:4,hulls:10,solid:9,movers:12,
-  starts:4,drops:4,pads:12,gates:13,hazards:7,torches:3,nav:12};
+  starts:4,drops:4,pads:12,gates:13,hazards:7,torches:3,nav:12,bases:3};
 
 function buildScene(raw,id){
   const bsp=mapFile(raw);
@@ -16,7 +16,7 @@ function buildScene(raw,id){
   const title=(bsp.entities[0].message||id).replace(/\^[0-9]/g,'').toUpperCase().replace(/[^A-Z0-9 '.-]/g,'').trim().slice(0,23);
   const theme=id.includes('tourney6')?4:id.includes('tourney4')?1:id.includes('dm13')?5:3;
   const counts=Object.keys(SCENE_LAYOUT).map(k=>scene[k].length);
-  const header=[64,1,theme,bsp.models[0].lo[1]-1,scene.names.length,scene.brightness.length,...scene.camera,...counts];
+  const header=[64,2,theme,bsp.models[0].lo[1]-1,scene.names.length,scene.brightness.length,...scene.camera,...counts];
   const n=counts.reduce((sum,c,i)=>sum+c*Object.values(SCENE_LAYOUT)[i],header.length);
   qcheck(n<=8*1024*1024);
   const data=new Float32Array(n);

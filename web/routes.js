@@ -105,7 +105,15 @@ function compileEntities(scene,bsp){
   const view=qorigin(camera?.origin||spawns[0].origin),look=camera&&target(camera);
   const ray=look?vecSub(qorigin(look.origin),view):[0,0,1];
   scene.camera=[...view,Math.atan2(ray[0],ray[2]),Math.atan2(ray[1],Math.hypot(ray[0],ray[2]))];
-  Object.assign(scene,{starts,drops,pads,gates});
+  const bases=[];
+  for(const team of ['blue','red']){
+    const base=entities.find(e=>e.classname==='team_CTF_'+team+'flag');
+    if(!base)continue;
+    const at=qorigin(base.origin),floor=ground(at,.14,.4);
+    if(isFinite(floor))at[1]=floor+.005;
+    bases.push(at);
+  }
+  Object.assign(scene,{starts,drops,pads,gates,bases});
 }
 
 function compileRoutes(scene){

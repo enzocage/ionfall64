@@ -1,5 +1,5 @@
 // Hand-stressed S.A.M. phonemes, scheduling priority and an English caption.
-// Match cues 38–69 are selected by Blood. The boot sequence supplies 32–37.
+// Match cues 38–84 are selected by Blood. The boot sequence supplies 32–37.
 const VOX={
   32:['AY4AXN FAO4L. SIH4KSTIY FOHR.',4,'Ionfall sixty-four'],
   33:['G EH4T REH4DIY.',5,'Get ready'],
@@ -38,7 +38,22 @@ const VOX={
   66:['FAO4R.',8,'Four'],
   67:['AXKYEH4RAXSIY.',3,'Accuracy!'],
   68:['RIY4TAXRN TUW BEY4S.',1,'Return to base'],
-  69:['WAA4RP.',1,'Warp']
+  69:['WAA4RP.',1,'Warp'],
+  70:['AXSIH4ST.',4,'Assist'],
+  71:['DIY4FEHNS.',4,'Defense'],
+  72:['/HOW4LIY SHIH4T.',6,'Holy shit!'],
+  73:['YAO4R BEY4S IHZ AHNDER AXT AE4K.',3,'Your base is under attack'],
+  74:['BLUW4 FLAE4G RIYTER4ND.',5,'Blue flag returned'],
+  75:['BLUW4 SKAO4RZ.',8,'Blue scores'],
+  76:['DHAX EH4NAHMIY /HAEZ DHAX FLAE4G.',6,'The enemy has the flag'],
+  77:['DHAX EH4NAHMIY /HAEZ YAO4R FLAE4G.',6,'The enemy has your flag'],
+  78:['REH4D FLAE4G RIYTER4ND.',5,'Red flag returned'],
+  79:['REH4D SKAO4RZ.',8,'Red scores'],
+  80:['YAO4R TIY4M /HAEZ DHAX FLAE4G.',5,'Your team has the flag'],
+  81:['YAO4R TIY4M /HAEZ DHAX EH4NAHMIY FLAE4G.',5,'Your team has the enemy flag'],
+  82:['YUW4 /HAEV DHAX FLAE4G.',7,'You have the flag'],
+  83:['BLUW4 TIY4M WIH4NZ.',10,'Blue team wins'],
+  84:['REH4D TIY4M WIH4NZ.',10,'Red team wins']
 };
 const SAM_GAIN=.20;
 const VOICES=[null,[72,64,128,128],[63,88,121,122],[61,58,136,137]];

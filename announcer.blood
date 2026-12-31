@@ -54,6 +54,7 @@ priv fn frag_voice(mut m: Match, victim: u64, owner: u64) {
 priv fn time_voice(mut m: Match) {
     if m.winner >= 0 {
         if m.winner == DRAW { callout(mut m, 56) }
+        else if m.mode >= FLAGS { callout(mut m, if m.winner == 0 { 83 } else { 84 }) }
         else if m.mode == SPLIT { callout(mut m, if m.winner == 0 { 57 } else { 58 }) }
         else { callout(mut m, if m.winner == 0 { 54 } else { 55 }) }
         return

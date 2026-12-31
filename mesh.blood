@@ -82,6 +82,7 @@ priv struct Mesh {
     solid: Vec<Branch> = []
     motors: Vec<Motor> = []
     danger: Vec<Danger> = []
+    bases: Vec<math.Vec3> = []
     tiles: Vec<u8> = []
     light: Vec<u8> = []
 }
@@ -109,13 +110,13 @@ priv fn overlaps(p: math.Vec3, b: Bounds, radius: f32, height: f32) -> bool {
 }
 
 // The header, widths and order match SCENE_LAYOUT in web/levels.js.
-priv const STRIDES: [u64; 14] = [7, 7, 9, 4, 10, 9, 12, 4, 4, 12, 13, 7, 3, 12]
+priv const STRIDES: [u64; 15] = [7, 7, 9, 4, 10, 9, 12, 4, 4, 12, 13, 7, 3, 12, 3]
 
 priv fn valid_scene(v: [f32], light: [u8], tiles: [u8]) -> bool {
-    if v.len() < 25 || v[0] != 64.0 || v[1] != 1.0 || v[2] < 0.0 || v[2] >= 6.0 { return false }
+    if v.len() < 26 || v[0] != 64.0 || v[1] != 2.0 || v[2] < 0.0 || v[2] >= 6.0 { return false }
     if v[4] * 4096.0 != tiles.len().to_f32() || v[5] != light.len().to_f32() { return false }
-    let size: u64 = 25
-    for j in 0..14u64 {
+    let size: u64 = 26
+    for j in 0..15u64 {
         let n = v[j + 11]
         if n < 0.0 || n > 2000000.0 || n.floor() != n { return false }
         size += n.to_u64() * STRIDES[j]
@@ -126,7 +127,7 @@ priv fn valid_scene(v: [f32], light: [u8], tiles: [u8]) -> bool {
 priv fn unpack_scene(v: [f32], light: [u8], tiles: [u8]) -> (Arena, Routes) {
     let mesh = Mesh { active: true, bottom: v[3], preview: Start { p: triple(v, 6), yaw: v[9] }, tilt: v[10],
         tiles: tiles.to_vec(), light: light.to_vec() }
-    let i: u64 = 25
+    let i: u64 = 26
     mesh.vertices = Vec.with_capacity(v[11].to_u64())
     for _ in 0..v[11].to_u64() {
         mesh.vertices.push(Corner { p: triple(v, i), u: v[i + 3], v: v[i + 4], s: v[i + 5], t: v[i + 6] })
@@ -199,6 +200,10 @@ priv fn unpack_scene(v: [f32], light: [u8], tiles: [u8]) -> (Arena, Routes) {
         for j in 0..v[i + 3].to_u64() { link(mut node, v[i + 4 + j].to_u64()) }
         grid.push(node)
         i += 12
+    }
+    for _ in 0..v[25].to_u64() {
+        a.mesh.bases.push(triple(v, i))
+        i += 3
     }
     (move a, Routes { grid, queue: Vec.with_capacity(size), prev: Vec.filled(size, NO_NODE) })
 }
