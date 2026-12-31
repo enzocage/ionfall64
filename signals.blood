@@ -1,0 +1,74 @@
+namespace ionfall64
+
+priv fn banner_color(team: u64) -> u8 {
+    if team == 0 { 3 } else if team == 1 { 10 } else { 7 }
+}
+
+priv fn draw_flags(mut r: Raster, c: Camera, m: Match, who: u64) {
+    for k in 0..3u64 {
+        let f = m.ctf.flags[k]
+        let tint = banner_color(k)
+        if k < 2 {
+            for j in 0..18u64 {
+                let t = j.to_f32() * 0.3491 + m.ticks.to_f32() * 0.014
+                mote(mut r, c, f.home.add(math.Vec3.new(t.cos() * 1.28, 0.08, t.sin() * 1.28)), 0.19, tint)
+            }
+        }
+        if (m.mode == ONE_FLAG) != (k == 2) || f.carrier == who { continue }
+        let held = f.carrier < NO_CARRIER
+        let lift: f32 = if held { 2.45 } else { 1.46 }
+        let size: f32 = if held { 1.78 } else { 3.04 }
+        let p = f.p.add(math.Vec3.Y.scale(lift)).add(c.right.scale(0.35))
+        let step = (m.ticks.to_u64() / 12 + k) % 4
+        sprite(mut r, c, p, size * 0.65, size, BANNERS + (k * 4 + step) * 1056, 24, 44, 0, false)
+    }
+}
+
+// One small high-contrast chevron per visible fighter. Occlusion checks
+// use the torso and the marker depth so it cannot reveal someone upstairs.
+priv fn marker(mut r: Raster, c: Camera, a: Arena, f: Fighter, hue: u8) {
+    let v = vertex(c, f.p.add(math.Vec3.Y.scale(2.16)), 0.0, 0.0)
+    if v.z < 1.9 || v.z > 54.0 { return }
+    let at = project(v)
+    let x = at.x.to_i32()
+    let y = at.y.to_i32()
+    if x < 3 || y < 5 || x > 156 || y > 172 { return }
+    let i = (y * 160 + x).to_u64()
+    if at.z < r.zbuf[i] || !clear_path(a, c.eye, middle(f)) { return }
+    for j in -1..4i32 {
+        let width: i32 = if j <= 0 { 3 } else { 3 - j }
+        for u in -width..=width {
+            let index = ((y + j - 3) * 160 + x + u).to_u64()
+            if at.z >= r.zbuf[index] {
+                r.pixels[index] = if j < 0 || u == width || u == -width { 0 } else { hue }
+            }
+        }
+    }
+}
+
+priv fn objective_hud(mut r: Raster, m: Match) {
+    let p = m.fighters[0]
+    let id: u64 = if m.mode == ONE_FLAG { 2 } else { 1 }
+    let key = m.ctf.flags[id].carrier == 0
+    let dest = destination(m, 0).sub(p.p)
+    let angle = dest.x.atan2(dest.z) - p.yaw
+    let diff = angle.sin().atan2(angle.cos())
+    let label = if key { if m.mode == ONE_FLAG { "ZUR ROTEN BASIS" } else { "ZUR BLAUEN BASIS" } }
+        else if m.ctf.flags[0].carrier < NO_CARRIER || m.ctf.flags[0].dropped > 0 { "BLAU ZURuCKHOLEN" }
+        else if m.ctf.flags[id].carrier < NO_CARRIER && m.ctf.flags[id].carrier % 2 == 0 { "TEAM SCHuTZEN" }
+        else if m.mode == ONE_FLAG { "WEISS HOLEN" } else { "ROT HOLEN" }
+    let hint = if diff > 0.36 { "${label} >" } else if diff < -0.36 { "< ${label}" } else { "^ ${label} ^" }
+    caption(mut r, 4, hint, if key { 7 } else { 3 })
+    if m.ctf.age > 0 {
+        let event = match m.ctf.message {
+            74 => "BLAU ZURuCK",
+            75 => "PUNKT FuR BLAU",
+            76 | 77 => "ROT HAT DIE FLAGGE",
+            78 => "ROT ZURuCK",
+            79 => "PUNKT FuR ROT",
+            80 | 81 => "BLAU HAT DIE FLAGGE",
+            _ => "DU HAST DIE FLAGGE"
+        }
+        caption(mut r, 17, event, 7)
+    }
+}

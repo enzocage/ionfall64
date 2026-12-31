@@ -69,7 +69,10 @@ priv fn status_bar(mut r: Raster, m: Match) {
     let count = if f.gun == RIFLE || m.mode == INSTA { "--" } else { "${f.ammo[f.gun]}" }
     hud_label(mut r, 156, gun_name(f.gun), count, 7)
     let score = "${f.frags}/${m.limit}"
-    hud_label(mut r, 201, "FRAGS", score, 13)
+    if m.mode >= FLAGS {
+        hud_label(mut r, 201, "BLAU", "${m.ctf.score[0]}", 3)
+        hud_label(mut r, 233, "ROT", "${m.ctf.score[1]}", 10)
+    } else { hud_label(mut r, 201, "FRAGS", score, 13) }
     let remaining = std.num.max(0, (36000 - m.ticks + 119) / 120)
     let sec = remaining % 60
     hud_label(mut r, 266, "ZEIT", "${remaining / 60}:${sec / 10}${sec % 10}", 1)
@@ -102,14 +105,15 @@ priv fn leaderboard(mut r: Raster, m: Match) {
             }
         }
         let id = rank[i]
-        let ink: u8 = if id == 0 { 7 } else { 1 }
+        let ink: u8 = if id == 0 { 7 } else if m.mode >= FLAGS { banner_color(id % 2) } else { 1 }
         let line = y + 20 + i * 13
         let name = if m.mode == SPLIT { "P${id + 1}" } else { name_of(id) }
         txt(mut r.pixels, WIDTH, r.art, 19, line, name, ink, 1)
         txt(mut r.pixels, WIDTH, r.art, 80, line, "${m.fighters[id].frags}", ink, 1)
         txt(mut r.pixels, WIDTH, r.art, 125, line, "${m.fighters[id].deaths}", ink, 1)
     }
-    caption(mut r, y + height - 12, "ZIEL  ${m.limit} FRAGS", 15)
+    if m.mode >= FLAGS { caption(mut r, y + height - 12, "ZIEL  ${m.limit} FLAGGEN", 15) }
+    else { caption(mut r, y + height - 12, "ZIEL  ${m.limit} FRAGS", 15) }
 }
 
 priv fn hud(mut r: Raster, m: Match, flags: i32) {
@@ -136,7 +140,8 @@ priv fn hud(mut r: Raster, m: Match, flags: i32) {
         caption(mut r, 90, "RESPAWN ${(f.dead + 119) / 120}", 1)
         return
     }
-    if f.warp > 48 {
+    if m.mode >= FLAGS { objective_hud(mut r, m) }
+    else if f.warp > 48 {
         caption(mut r, 12, "TELEPORT", 3)
     } else if f.burn > 0 && (m.arena.mesh.active || (f.p.y < -0.2 && !m.arena.open)) {
         caption(mut r, 12, "LAVA!", 7)

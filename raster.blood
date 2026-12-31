@@ -17,7 +17,8 @@ priv const ICONS: u64 = BOTS + 5 * 2 * 4 * 32 * 56
 priv const GUNS: u64 = ICONS + 8 * 20 * 24
 priv const FLASH: u64 = GUNS + 4 * 96 * 72
 priv const FLAMES: u64 = FLASH + 32 * 32
-priv const LETTERS: u64 = FLAMES + 4 * 16 * 32
+priv const BANNERS: u64 = FLAMES + 4 * 16 * 32
+priv const LETTERS: u64 = BANNERS + 12 * 24 * 44
 priv const DATA_SIZE: u64 = LETTERS + 128 * 8
 
 priv struct Raster {

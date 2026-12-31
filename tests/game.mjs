@@ -13,7 +13,7 @@ function script(i) {
 }
 const time=performance.now();
 let frames=0,ticks=0;
-for(let map=0;map<6;map++)for(let mode=0;mode<4;mode++) {
+for(let map=0;map<6;map++)for(let mode=0;mode<6;mode++) {
   const skill=(map+mode)%3;
   const params=[map,mode,skill,5,mode===1?99:5,0xf00dcafe+map*3+mode];
   game.start(...params);
@@ -45,14 +45,14 @@ for(let map=0;map<6;map++)for(let mode=0;mode<4;mode++) {
       const fx=game.sounds();
       soundCount+=fx.length/3;
       for(let j=0;j<fx.length;j+=3) {
-        assert.ok(fx[j]>=1 && (fx[j]<=22||fx[j]>=32&&fx[j]<=69));
+        assert.ok(fx[j]>=1 && (fx[j]<=22||fx[j]>=32&&fx[j]<=84));
         assert.ok(Math.abs(fx[j+1])<=1.00001 && fx[j+2]>=0 && fx[j+2]<1.2);
       }
     }
   }
   const end=game.stats(), screen=game.draw().slice();
   assert.ok(winner>=0 && soundCount>0 && end[4]>0);
-  assert.ok(end[0]===36000 || end[16+winner*2]>=params[4]);
+  assert.ok(end[0]===36000 || (mode>=4?end[32+winner]:end[16+winner*2])>=params[4]);
   assert.equal(end[0],replay.count);
   ticks+=replay.count;
   // Replay deliberately omits all intermediate draws and sound requests.

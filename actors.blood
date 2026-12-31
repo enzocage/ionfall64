@@ -72,6 +72,7 @@ priv fn tracer(mut r: Raster, cam: Camera, t: Trail) {
 }
 
 priv fn actors(mut r: Raster, c: Camera, m: Match, who: u64) {
+    if m.mode >= FLAGS { draw_flags(mut r, c, m, who) }
     for gate in m.arena.gates {
         let along = c.right.scale(2.85)
         let origin = gate.p.add(math.Vec3.Y.scale(3.12)).sub(along.scale(0.5))
@@ -108,12 +109,16 @@ priv fn actors(mut r: Raster, c: Camera, m: Match, who: u64) {
         let front = sight(f.yaw, 0.0)
         let rear: u64 = if front.dot(dx) < 0.0 { 1 } else { 0 }
         let frame_id = ((f.bob.abs() * 0.84).to_u64() + id) % 4
-        let skin = if id == 0 { 3u64 } else { id - 1 }
+        let skin: u64 = if m.mode >= FLAGS { if id % 2 == 0 { 3 } else { 0 } }
+            else if id == 0 { 3 } else { id - 1 }
         let image = BOTS + (skin * 8 + rear * 4 + frame_id) * 32 * 56
         let color: u8 = if f.hurt > 21 { 1 } else if f.safety > 0 { 14 } else if f.power > 0 { 3 } else { 0 }
         let flip = front.x * dx.z > front.z * dx.x
         let center = f.p.add(math.Vec3.Y.scale(HEIGHT * 0.5))
         sprite(mut r, c, center, 1.52, 2.05, image, 32, 56, color, flip)
+        let tag: u8 = if m.mode >= FLAGS { banner_color(id % 2) }
+            else if f.safety > 0 { 3 } else { 7 }
+        marker(mut r, c, m.arena, f, tag)
         if f.recoil >= 7 && rear == 0 {
             let flash = center.add(front.scale(0.36)).add(math.Vec3.Y.scale(0.16))
             sprite(mut r, c, flash, 0.5, 0.56, FLASH, 32, 32, 0, flip)

@@ -149,7 +149,7 @@ class Console64 {
   }
   launch(){
     const c=this.cfg;
-    const params=[c.map,c.mode,c.skill,c.bots,LIMITS[c.limit],(Math.random()*4294967296)>>>0];
+    const params=[c.map,c.mode,c.skill,c.mode>=4?c.team*2-1:c.bots,(c.mode>=4?CAPS:LIMITS)[c.limit],(Math.random()*4294967296)>>>0];
     this.game.start(...params);
     this.memory.start(params);
     this.switchTo('play');

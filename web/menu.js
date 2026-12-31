@@ -1,11 +1,13 @@
 const MAPS=['SONNENWERK','RELAIS','GLUTKERN','NACHTDOM','IONENRISS','SCHMELZE'];
-const MODES=['DEATHMATCH','DUELL','INSTAGIB','2 SPIELER'];
+const MODES=['DEATHMATCH','DUELL','INSTAGIB','2 SPIELER','CTF','1 FLAGGE'];
+const MODE_ORDER=[0,1,2,4,5,3];
+const CAPS=[1,3,5,8];
 const NAMES=['DU','ROST','VIPER','NOVA','FROST','FUNKE'];
 const LIMITS=[5,10,15,20];
 const VOICE_NAMES=['AUS','KLASSIK','TIEF','HELL'];
-const DEFAULTS={voice:1,map:0,mode:0,skill:1,bots:3,limit:1,crt:1,muted:0,music:5,effects:8,
+const DEFAULTS={voice:1,map:0,mode:0,team:2,skill:1,bots:3,limit:1,crt:1,muted:0,music:5,effects:8,
   sense:5,boot:0,logo:0,invert:0,assist:0};
-const MAX={voice:3,map:5,mode:3,skill:2,bots:5,limit:3,crt:1,muted:1,music:10,effects:10,
+const MAX={voice:3,map:5,mode:5,team:2,skill:2,bots:5,limit:3,crt:1,muted:1,music:10,effects:10,
   sense:10,boot:2,logo:1,invert:1,assist:1};
 function preferences(){
   const cfg={...DEFAULTS,map:MAPS.length>6?6:0};
@@ -17,7 +19,7 @@ function preferences(){
     }
     if(saved.level&&MAPS.includes(saved.level))cfg.map=MAPS.indexOf(saved.level);
     else if(MAPS.length===6&&Number.isInteger(saved.map)&&saved.map>=0&&saved.map<=5)cfg.map=saved.map;
-    cfg.bots=Math.max(1,cfg.bots);cfg.sense=Math.max(1,cfg.sense);
+    cfg.team=Math.max(1,cfg.team);cfg.bots=Math.max(1,cfg.bots);cfg.sense=Math.max(1,cfg.sense);
   } catch{}
   return cfg;
 }
@@ -74,9 +76,10 @@ class DisplayMenu {
     case 'setup':
       row(67,14,'KARTE','map',MAPS);
       row(81,14,'MODUS','mode',MODES);
-      if(cfg.mode!==1&&cfg.mode!==3)row(95,14,'BOTS','bots',[0,1,2,3,4,5],1);
+      if(cfg.mode>=4)row(95,14,'TEAMS','team',[0,'1 GEGEN 1','2 GEGEN 2','3 GEGEN 3'],1);
+      else if(cfg.mode!==1&&cfg.mode!==3)row(95,14,'BOTS','bots',[0,1,2,3,4,5],1);
       if(cfg.mode!==3)row(109,14,'STUFE','skill',['LEICHT','NORMAL','HART']);
-      row(123,14,'FRAGS','limit',LIMITS);
+      row(123,14,cfg.mode>=4?'FLAGGEN':'FRAGS','limit',cfg.mode>=4?CAPS:LIMITS);
       row(139,15,'SPIELEN','play');
       row(154,15,'PK3 LADEN','library');
       row(169,15,'ZURuCK','back');
@@ -133,7 +136,8 @@ class DisplayMenu {
     const row=this.selected;
     if(!row?.values)return;
     const n=row.values.length-row.min;
-    cfg[row.key]=row.min+((cfg[row.key]-row.min+d+n)%n);
+    if(row.key==='mode')cfg.mode=MODE_ORDER[(MODE_ORDER.indexOf(cfg.mode)+d+n)%n];
+    else cfg[row.key]=row.min+((cfg[row.key]-row.min+d+n)%n);
     if(row.key==='mode')this.goto('setup',cfg,'title',1);
   }
   title(time){
@@ -209,7 +213,7 @@ class DisplayMenu {
       return this.buf;
     }
     this.header(({library:'PK3-DATEN',studio:'SID-STUDIO',options:'OPTIONEN',setup:'ARENA',pause:'PAUSE',help:'STEUERUNG',
-      rules:'SPIELREGELN',result:summary?.[1]===6?'UNENTSCHIEDEN':state.duo&&summary?'SIEG  P'+(summary[1]+1):summary?.[1]===0?'SIEG!':'RUNDE VORBEI'})[this.page]);
+      rules:'SPIELREGELN',result:summary?.[1]===6?'UNENTSCHIEDEN':cfg.mode>=4&&summary?(summary[1]?'ROT GEWINNT':'BLAU GEWINNT'):state.duo&&summary?'SIEG  P'+(summary[1]+1):summary?.[1]===0?'SIEG!':'RUNDE VORBEI'})[this.page]);
     if(this.page==='library')this.library(state);
     else if(this.page==='setup')this.scenery(state,time);
     else if(this.page==='studio'){
@@ -246,9 +250,13 @@ class DisplayMenu {
         this.text(151-b.length*6,34+i*13,b,1);
       });
     }else if(this.page==='rules'){
-      ['5 MINUTEN ODER FRAGZIEL','MEISTE FRAGS GEWINNEN.',
+      (cfg.mode>=4?['DU BIST TEAM BLAU.','5 MINUTEN ODER ZIEL',
+        'CTF   ROT STEHLEN UND','NACH HAUSE BRINGEN.','BLAU MUSS ZU HAUSE SEIN.',
+        '1 FLAGGE   HOL WEISS','UND LAUF ZU TEAM ROT.',
+        'FLAGGE AM BODEN KEHRT','NACH 15 SEK. ZURuCK.']:
+        ['5 MINUTEN ODER FRAGZIEL','MEISTE FRAGS GEWINNEN.',
        '1 PULS    UNBEGRENZT','2 SCHROT  NAHKAMPF','3 RAKETE  FLaCHENSCHADEN','4 LANZE   PRaZISION',
-       'KERN GIBT 10 S. DOPPELT','INSTAGIB  EIN TREFFER','DUELL     1 GEGEN 1'].forEach((v,i)=>this.text(8,34+i*13,v,i===0||i===6?3:15));
+       'KERN GIBT 10 S. DOPPELT','INSTAGIB  EIN TREFFER','DUELL     1 GEGEN 1']).forEach((v,i)=>this.text(8,34+i*13,v,i===0||i===6?3:15));
     }else if(this.page==='pause'){
       this.center(34,MAPS[cfg.map]+' '+MODES[cfg.mode],15);
       this.center(169,'ESC  WEITER',3);
@@ -257,12 +265,12 @@ class DisplayMenu {
       this.text(11,34,'NAME     FRAGS    TOT',3);
       const ranked=Array.from({length:s[2]},(_,i)=>i).sort((a,b)=>s[16+2*b]-s[16+2*a]);
       ranked.forEach((id,j)=>{
-        const c=id===0?7:15,y=47+12*j;
+        const c=id===0?7:cfg.mode>=4?(id%2?10:3):15,y=47+12*j;
         this.text(11,y,state.duo?'P'+(id+1):NAMES[id],c);
         this.text(76,y,''+s[16+2*id],c);
         this.text(127,y,''+s[17+2*id],c);
       });
-      this.center(122,state.duo?MAPS[cfg.map]:'BESTE SERIE  '+s[6],13);
+      this.center(122,cfg.mode>=4?'BLAU  '+s[32]+' / '+s[33]+'  ROT':state.duo?MAPS[cfg.map]:'BESTE SERIE  '+s[6],13);
     }
     for(let i=0;i<this.rows.length;i++){
       const {y,h,label,key,values,min}=this.rows[i], hot=i===this.index;

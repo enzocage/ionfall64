@@ -156,3 +156,39 @@ pub fn vista(handle: u64, mut out: [u8], source: i32, yaw: f32, pitch: f32) {
     for i in 0..WIDTH * ROWS { out[i] = g.video.pixels[i] }
     let _ = std.hot.try_box_put(handle, move g)
 }
+
+// Snapshot for replay analysis and pathfinding regression tests. This API
+// cannot change the simulation or consume events.
+@export("ion_roster")
+pub fn roster(handle: u64, mut out: [f32]) -> u32 {
+    let .Some(g) = std.hot.try_box_take<Game>(handle) else { return 0 }
+    let m = g.battle
+    let size = std.num.min(out.len() / 20, m.fighters.len())
+    for i in 0..size {
+        let f = m.fighters[i]
+        let n = i * 20
+        let goal = if m.mode >= FLAGS { destination(m, i) } else { m.arena.drops[f.roam].p }
+        out[n] = f.p.x
+        out[n + 1] = f.p.y
+        out[n + 2] = f.p.z
+        out[n + 3] = f.yaw
+        out[n + 4] = f.pitch
+        out[n + 5] = f.walk_to.x
+        out[n + 6] = f.walk_to.y
+        out[n + 7] = f.walk_to.z
+        out[n + 8] = f.v.x
+        out[n + 9] = f.v.y
+        out[n + 10] = f.v.z
+        out[n + 11] = f.dead.to_f32()
+        out[n + 12] = f.safety.to_f32()
+        out[n + 13] = f.life.to_f32()
+        out[n + 14] = f.target.to_f32()
+        out[n + 15] = goal.x
+        out[n + 16] = goal.y
+        out[n + 17] = goal.z
+        out[n + 18] = f.launch.to_f32()
+        out[n + 19] = if clear_path(m.arena, eye(m.fighters[0]), middle(f)) { 1.0 } else { 0.0 }
+    }
+    let _ = std.hot.try_box_put(handle, move g)
+    size.to_u32()
+}

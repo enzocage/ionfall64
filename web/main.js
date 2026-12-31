@@ -10,7 +10,12 @@ async function startConsole(){
   const app=new Console64(game,pc,audio,data('cover.bin'),atlas.subarray(-1024));
   controls(app);
   const requested=location.hash.slice(1).toUpperCase();
-  if(MAPS.includes(requested)||requested==='ARENA'){
+  if(requested==='CTF'||requested==='1FLAG'){
+    const across=MAPS.indexOf('Q3TOURNEY6_CTF');
+    app.cfg.map=across>=0?across:3;
+    app.cfg.mode=requested==='CTF'?4:5;
+    app.switchTo('setup');
+  }else if(MAPS.includes(requested)||requested==='ARENA'){
     if(MAPS.includes(requested))app.cfg.map=MAPS.indexOf(requested);
     app.switchTo('setup');
   }

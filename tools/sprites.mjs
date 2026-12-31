@@ -217,3 +217,24 @@ export function burst() {
   s.oval(16,19,4,8,1);
   return s;
 }
+
+export function flag(team,frame){
+  const a=new Art(24,44,16);
+  const [ink,shade,rim]=[[14,6,3],[10,2,7],[1,12,7]][team];
+  a.oval(5,41,4,2,0);
+  a.rect(3,3,4,38,0);
+  a.rect(4,4,2,37,11);
+  a.rect(4,4,1,37,15);
+  a.oval(4,3,2,2,rim);
+  a.set(4,2,1);
+  for(let x=6;x<23;x++){
+    const wave=Math.sin((x-6)*.46-frame*1.57),y=6+Math.round(wave*2);
+    a.rect(x,y,1,18,0);a.rect(x,y+1,1,16,wave<0?shade:ink);
+    a.set(x,y+1,rim);
+    a.set(x,y+15,rim);
+    const v=Math.floor(Math.abs(14-x)*1.5);
+    if(v<=5){a.set(x,y+8-v,1);a.set(x,y+8+v,1);}
+  }
+  a.edge();
+  return a;
+}
