@@ -40,6 +40,7 @@ const VOX={
   68:['RIY4TAXRN TUW BEY4S.',1,'Return to base'],
   69:['WAA4RP.',1,'Warp']
 };
+const SAM_GAIN=.20;
 const VOICES=[null,[72,64,128,128],[63,88,121,122],[61,58,136,137]];
 
 class Voice {
@@ -50,7 +51,7 @@ class Voice {
     mem.set(image,chip.sam_image());
     this.line=mem.subarray(chip.sam_line(),chip.sam_line()+256);
     this.style=1;
-    this.level=.89;
+    this.level=SAM_GAIN;
     this.reset();
   }
   reset(){
@@ -59,7 +60,8 @@ class Voice {
     this.delay=0;
     this.next=0;
   }
-  set(style,gain){
+  set(style){
+    const gain=style?SAM_GAIN:0;
     if(style!==this.style||!gain)this.reset();
     this.style=style;
     this.level=gain;

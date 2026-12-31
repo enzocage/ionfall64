@@ -7,6 +7,10 @@ const rack=new SidRack(wasm('game'),wasm('sid'),file('build/driver.bin'),48000,f
 const s=rack.s,voice=rack.voice;
 const output=[],line=new Float32Array(512),right=new Float32Array(512);
 let writes=0,errors=0;
+for(const style of [1,2,3]){
+  rack.message({mix:[0,0],style});
+  assert.equal(voice.level,.20);
+}
 rack.message({mix:[0,0],style:1});
 for(const label of Object.keys(VOX)){
   const id=Number(label);
@@ -19,7 +23,7 @@ for(const label of Object.keys(VOX)){
     len+=line.length;
     if(process.argv.includes('--save'))clip.push(...line);
   }
-  if(s.sam_error()||s.sam_writes()<350||ll/len<.0004||len>=48000*4){
+  if(s.sam_error()||s.sam_writes()<350||ll/len<.00004||len>=48000*4){
     console.log('Invalid voice',id,VOX[id],s.sam_error(),s.sam_writes(),ll/len,len/48000);
     errors++;
   }

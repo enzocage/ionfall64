@@ -39,7 +39,7 @@ class SidRack {
     }
   }
   message(data) {
-    if('style' in data)this.voice?.set(data.style,data.style ? .98 : 0);
+    if('style' in data)this.voice?.set(data.style);
     if('say' in data)this.voice?.call(data.say,true);
     if(data.silence)this.voice?.reset();
     if('probe' in data)this.probe=!!data.probe;
