@@ -104,7 +104,8 @@ priv fn leaderboard(mut r: Raster, m: Match) {
         let id = rank[i]
         let ink: u8 = if id == 0 { 7 } else { 1 }
         let line = y + 20 + i * 13
-        txt(mut r.pixels, WIDTH, r.art, 19, line, name_of(id), ink, 1)
+        let name = if m.mode == SPLIT { "P${id + 1}" } else { name_of(id) }
+        txt(mut r.pixels, WIDTH, r.art, 19, line, name, ink, 1)
         txt(mut r.pixels, WIDTH, r.art, 80, line, "${m.fighters[id].frags}", ink, 1)
         txt(mut r.pixels, WIDTH, r.art, 125, line, "${m.fighters[id].deaths}", ink, 1)
     }

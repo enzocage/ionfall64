@@ -33,7 +33,7 @@ class Console64 {
   clear(){
     this.keys.clear();this.pad.clear();
     this.mouseX=0;this.mouseY=0;this.jump=false;this.hop=false;this.fire=false;
-    this.tap=false;this.roll=0;this.gun=0;this.strafe=0;
+    this.tap=false;this.tap2=false;this.hop2=false;this.gun2=0;this.gun=0;this.strafe=0;
     this.drag=null;this.stick=null;this.fwd=0;
     $('stick').firstElementChild.style.transform='';
   }
@@ -132,7 +132,7 @@ class Console64 {
   }
   finish(){
     this.summary=this.game.stats();
-    this.audio.event(this.summary[1]===0?20:21,.92);
+    this.audio.event(this.summary[1]===6?18:this.duo||this.summary[1]===0?20:21,.92);
     this.switchTo('result');
   }
   resume(){
@@ -211,22 +211,40 @@ class Console64 {
       default:this.switchTo(row.key);break;
     }
   }
+  get duo(){return this.cfg.mode===3;}
   joystick(){
     const has=key=>this.keys.has(key);
-    return this.pad.bits|(has('KeyW')?1:0)|(has('KeyS')?2:0)|(has('KeyA')?4:0)|(has('KeyD')?8:0)|
+    return (this.duo?0:this.pad.bits)|(has('KeyW')?1:0)|(has('KeyS')?2:0)|(has('KeyA')?4:0)|(has('KeyD')?8:0)|
       (this.tap||this.fire||has('ControlLeft')||has('ControlRight')||has('KeyX')?16:0);
+  }
+  joystick2(){
+    const has=key=>this.keys.has(key);
+    return this.pad.bits|(has('KeyI')?1:0)|(has('KeyK')?2:0)|(has('KeyJ')?4:0)|(has('KeyL')?8:0)|
+      (this.tap2||has('Enter')||has('NumpadEnter')?16:0);
   }
   step(joy,parts){
     const has=key=>Number(this.keys.has(key));
     const scale=.00052*this.cfg.sense;
-    const turn=this.pad.turn+this.mouseX*scale/parts+(has('ArrowRight')-has('ArrowLeft'))*.0205;
-    const pitch=this.pad.pitch+(this.cfg.invert?1:-1)*this.mouseY*scale/parts+(has('ArrowUp')-has('ArrowDown'))*.014;
+    const ax=this.pad.turn+(has('ArrowRight')-has('ArrowLeft'))*.0205;
+    const ay=this.pad.pitch+(has('ArrowUp')-has('ArrowDown'))*.014;
+    const turn=this.mouseX*scale/parts+(this.duo?0:ax);
+    const pitch=(this.cfg.invert?1:-1)*this.mouseY*scale/parts+(this.duo?0:ay);
     const fwd=Number(!!(joy&1))-Number(!!(joy&2))+this.fwd;
     const side=Number(!!(joy&8))-Number(!!(joy&4))+this.strafe;
-    const flags=(this.pad.jump||this.hop||this.jump||has('Space')?1:0)|(joy&16?2:0)|(this.cfg.assist||this.mobile||(this.pad.bits&16)||has('KeyX')||has('ControlLeft')||has('ControlRight')?4:0);
-    this.memory.record(flags,this.gun,turn,pitch,fwd,side);
-    const winner=this.game.tick(flags,this.gun,turn,pitch,fwd,side);
-    this.gun=0;this.tap=false;this.hop=false;
+    const jump=!this.duo&&this.pad.jump||this.hop||this.jump||has('Space');
+    const assist=this.cfg.assist||this.mobile||(!this.duo&&(this.pad.bits&16))||has('KeyX')||has('ControlLeft')||has('ControlRight');
+    const flags=(jump?1:0)|(joy&16?2:0)|(assist?4:0);
+    let other=null;
+    if(this.duo){
+      const bits=this.pc.ram[0x2a7];
+      const jump2=this.pad.jump||this.hop2||has('ShiftRight');
+      other=[4|(jump2?1:0)|(bits&16?2:0),this.gun2,ax,ay,
+        Number(!!(bits&1))-Number(!!(bits&2)),Number(!!(bits&8))-Number(!!(bits&4))];
+    }
+    this.memory.record(flags,this.gun,turn,pitch,fwd,side,other);
+    const winner=this.game.tick(flags,this.gun,turn,pitch,fwd,side,other);
+    this.gun=this.gun2=0;
+    this.tap=this.hop=this.tap2=this.hop2=false;
     return winner;
   }
   screenUpdate(border=false){
@@ -275,7 +293,8 @@ class Console64 {
     const stats=this.game.stats();
     const table=this.keys.has('Tab')||this.pad.table;
     const reticle=stats[7]||table?0:stats[28]?7:1;
-    const joy=this.pc.begin(this.joystick(),true,reticle);
+    const lower=stats[29]||table?0:stats[30]?7:3;
+    const joy=this.pc.begin(this.joystick(),true,reticle,this.duo?this.joystick2():null,lower);
     let winner=-1;
     for(let j=0;j<count;j++){
       if(watching){

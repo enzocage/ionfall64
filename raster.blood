@@ -20,13 +20,14 @@ priv const DATA_SIZE: u64 = LETTERS + 128 * 8
 
 priv struct Raster {
     pixels: Vec<u8>
+    pair: Vec<u8>
     zbuf: Vec<f32>
     hud: Vec<u8>
     art: Vec<u8>
 }
 
 priv fn raster(art: [u8]) -> Raster {
-    Raster { pixels: Vec.filled(32000, 0), zbuf: Vec.filled(WIDTH * ROWS, 0.0),
+    Raster { pixels: Vec.filled(32000, 0), pair: Vec.filled(28160, 0), zbuf: Vec.filled(WIDTH * ROWS, 0.0),
         hud: Vec.filled(320 * 24, 0), art: art.to_vec() }
 }
 
@@ -42,13 +43,17 @@ priv struct Camera {
 }
 
 priv fn view_of(m: Match) -> Camera {
-    let f = m.fighters[0]
+    camera_for(m, 0)
+}
+
+priv fn camera_for(m: Match, who: u64) -> Camera {
+    let f = m.fighters[who]
     let p = eye(f)
     let yaw = f.yaw
     let incline = f.pitch
     if f.dead > 0 {
         p.y -= ((194 - f.dead).to_f32() * 0.024).min(1.05)
-        if f.killer != 0 {
+        if f.killer != who {
             let d = middle(m.fighters[f.killer]).sub(p).normalize_or_zero()
             yaw = d.x.atan2(d.z)
             incline = d.y.clamp(-1.0, 1.0).asin()

@@ -20,8 +20,9 @@ priv fn respawn(mut m: Match, who: u64) {
     let fresh = spawn(m.arena.starts[pick], m.mode)
     fresh.deaths = m.fighters[who].deaths
     fresh.frags = m.fighters[who].frags
-    fresh.safety = if who == 0 { 180 } else { 114 }
-    fresh.delay = if who == 0 { 9 } else { 42 }
+    let player = who == 0 || m.mode == SPLIT
+    fresh.safety = if player { 180 } else { 114 }
+    fresh.delay = if player { 9 } else { 42 }
     m.fighters[who] = move fresh
     let here = m.fighters[who].p
     sparks(mut m, here, 3, 18, 3.2)
@@ -73,10 +74,11 @@ priv fn choose_weapon(mut f: Fighter, number: i32) {
 }
 
 // Short, visible cone for touch or keyboard aiming. Walls always win.
-priv fn assist(m: Match, p: math.Vec3, direction: math.Vec3) -> math.Vec3 {
+priv fn assist(m: Match, who: u64, p: math.Vec3, direction: math.Vec3) -> math.Vec3 {
     let best: f32 = 0.991
     let aim = direction
-    for i in 1..m.fighters.len() {
+    for i in 0..m.fighters.len() {
+        if i == who { continue }
         let f = m.fighters[i]
         if f.dead > 0 || f.safety > 0 { continue }
         let target = middle(f)
@@ -90,8 +92,8 @@ priv fn assist(m: Match, p: math.Vec3, direction: math.Vec3) -> math.Vec3 {
     aim
 }
 
-priv fn human(mut m: Match, cmd: Controls) {
-    let f = m.fighters[0].clone()
+priv fn human(mut m: Match, who: u64, cmd: Controls) {
+    let f = m.fighters[who].clone()
     f.yaw = (f.yaw + cmd.yaw).rem_euclid(std.f32.TAU)
     f.pitch = (f.pitch + cmd.pitch).clamp(-1.32, 1.32)
     let before = f.gun
@@ -102,9 +104,9 @@ priv fn human(mut m: Match, cmd: Controls) {
     let event = walk(mut f, m.arena, wish, cmd.jump, 9.2)
     if event > 0 { sound(mut m, event, f.p, 0.8) }
     let aim = sight(f.yaw, f.pitch)
-    if cmd.assist && cmd.fire { aim = assist(m, eye(f), aim) }
-    m.fighters[0] = move f
-    if cmd.fire { shot(mut m, 0, aim) }
+    if cmd.assist && cmd.fire { aim = assist(m, who, eye(f), aim) }
+    m.fighters[who] = move f
+    if cmd.fire { shot(mut m, who, aim) }
 }
 
 priv fn think(mut m: Match, who: u64, mut f: Fighter) {
@@ -205,15 +207,26 @@ priv fn tick(mut m: Match, cmd: Controls) {
         m.fighters[i].delay = std.num.max(0, m.fighters[i].delay - 1)
         m.fighters[i].power = std.num.max(0, m.fighters[i].power - 1)
         m.fighters[i].recoil = std.num.max(0, m.fighters[i].recoil - 1)
-        if i == 0 { human(mut m, cmd) } else { ai(mut m, i) }
+        if i == 0 {
+            human(mut m, i, cmd)
+        } else if m.mode == SPLIT {
+            let other = m.partner
+            human(mut m, i, other)
+        } else { ai(mut m, i) }
         collect(mut m, i)
     }
     fly(mut m)
     if m.ticks >= 36000 && m.winner < 0 {
         let winner: u64 = 0
+        let tie = false
         for i in 1..m.fighters.len() {
-            if m.fighters[i].frags > m.fighters[winner].frags { winner = i }
+            if m.fighters[i].frags > m.fighters[winner].frags {
+                winner = i
+                tie = false
+            } else if m.fighters[i].frags == m.fighters[winner].frags {
+                tie = true
+            }
         }
-        m.winner = winner.to_i32()
+        m.winner = if tie { DRAW } else { winner.to_i32() }
     }
 }

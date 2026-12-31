@@ -19,7 +19,15 @@ pub fn init(art: [u8]) -> u64 {
 @export("ion_start")
 pub fn start(handle: u64, map_id: u32, mode: u32, skill: u32, bots: u32, limit: i32, seed: u32) {
     let .Some(g) = std.hot.try_box_take<Game>(handle) else { return }
-    g.battle = new_match(map_id % 3, mode % 3, skill % 3, bots, std.num.clamp(limit, 1, 99), seed.to_u64())
+    g.battle = new_match(map_id % 3, mode % 4, skill % 3, bots, std.num.clamp(limit, 1, 99), seed.to_u64())
+    let _ = std.hot.try_box_put(handle, move g)
+}
+
+@export("ion_second")
+pub fn second(handle: u64, flags: i32, weapon: i32, turn: f32, tilt: f32, forward: f32, side: f32) {
+    let .Some(g) = std.hot.try_box_take<Game>(handle) else { return }
+    g.battle.partner = Controls { yaw: turn, pitch: tilt, forward, side, jump: (flags & 1) != 0,
+        fire: (flags & 2) != 0, assist: (flags & 4) != 0, weapon }
     let _ = std.hot.try_box_put(handle, move g)
 }
 
@@ -38,11 +46,15 @@ pub fn advance(handle: u64, flags: i32, weapon: i32, turn: f32, tilt: f32, forwa
 pub fn frame(handle: u64, mut target: [u8], flags: i32) {
     if target.len() < 10000 { return }
     let .Some(g) = std.hot.try_box_take<Game>(handle) else { return }
-    let cam = view_of(g.battle)
-    world(mut g.video, cam, g.battle.arena)
-    actors(mut g.video, cam, g.battle)
-    if g.battle.fighters[0].dead == 0 { hand(mut g.video, g.battle.fighters[0]) }
-    hud(mut g.video, g.battle, flags)
+    if g.battle.mode == SPLIT {
+        two_views(mut g.video, g.battle, flags)
+    } else {
+        let cam = view_of(g.battle)
+        world(mut g.video, cam, g.battle.arena)
+        actors(mut g.video, cam, g.battle, 0)
+        if g.battle.fighters[0].dead == 0 { hand(mut g.video, g.battle.fighters[0]) }
+        hud(mut g.video, g.battle, flags)
+    }
     multicolor(g.video.pixels, mut target, 880, g.metric)
     hires(g.video.hud, mut target)
 
@@ -94,6 +106,9 @@ pub fn status(handle: u64, mut out: [i32]) {
     out[14] = (m.fighters[0].p.z * 100.0).to_i32()
     out[15] = m.fighters[0].hurt
     out[28] = m.fighters[0].hit
+    out[29] = m.fighters[1].dead
+    out[30] = m.fighters[1].hit
+    out[31] = m.fighters[1].life
     for i in 16..28u64 { out[i] = 0 }
     for i in 0..m.fighters.len() {
         out[16 + i * 2] = m.fighters[i].frags

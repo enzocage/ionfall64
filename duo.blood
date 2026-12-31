@@ -1,0 +1,66 @@
+namespace ionfall64
+
+// A full VIC bitmap is shared by two 160 x 88 views. Both use the same
+// projection as solo play so aiming stays consistent near the horizon.
+priv fn small_gun(mut r: Raster, f: Fighter) {
+    let drift = (f.bob * 0.5).cos() * f.v.length().min(9.0) * 0.29
+    let x = 50 + drift.round().to_i32()
+    let y = 98 + (f.bob.sin() * 1.8 + f.v.y * 0.12).round().to_i32() + f.recoil / 4
+    if f.recoil >= 6 && (f.gun == RIFLE || f.recoil > 15) {
+        overlay(mut r, FLASH, 32, 32, x + 14, y - 19, false)
+    }
+    for j in 0..45i32 {
+        if y + j >= 132 { break }
+        let row = GUNS + f.gun * 96 * 72 + (j * 8 / 5).to_u64() * 96
+        for i in 0..60i32 {
+            let col = r.art[row + (i * 8 / 5).to_u64()]
+            if col < 16 { r.pixels[((y + j) * 160 + x + i).to_u64()] = col }
+        }
+    }
+}
+
+priv fn duo_status(mut r: Raster, m: Match) {
+    for v in mut r.hud { v = 0 }
+    for i in 0..2u64 {
+        let f = m.fighters[i]
+        let x = i * 176 + 4
+        let color: u8 = if i == 0 { 3 } else { 10 }
+        let hp = if f.life < 30 && m.ticks % 60 < 30 { 7u8 } else { color }
+        let count = if f.gun == RIFLE { "--" } else { "${f.ammo[f.gun]}" }
+        hud_label(mut r, x, "P${i + 1} LP", "${f.life}", hp)
+        hud_label(mut r, x + 40, "PANZ", "${f.shield}", 1)
+        hud_label(mut r, x + 78, "W${f.gun + 1}", count, 7)
+        hud_label(mut r, x + 106, "FRAG", "${f.frags}", 13)
+    }
+    let t = std.num.max(0, (36000 - m.ticks + 119) / 120)
+    txt(mut r.hud, 320, r.art, 142, 1, "BIS ${m.limit}", 15, 1)
+    txt(mut r.hud, 320, r.art, 148, 13, "${t / 60}:${t % 60 / 10}${t % 10}", 1, 1)
+}
+
+priv fn two_views(mut r: Raster, m: Match, flags: i32) {
+    for i in 0..2u64 {
+        let f = m.fighters[i]
+        let cam = camera_for(m, i)
+        world(mut r, cam, m.arena)
+        actors(mut r, cam, m, i)
+        if f.dead > 0 {
+            caption(mut r, 84, "RESPAWN ${(f.dead + 119) / 120}", 1)
+        } else {
+            small_gun(mut r, f)
+            if f.power > 0 { caption(mut r, 52, "X2  ${(f.power + 119) / 120}", 3) }
+        }
+        let color: u8 = if i == 0 { 3 } else { 10 }
+        if f.hurt > 12 {
+            rect(mut r.pixels, WIDTH, 0, 44, 2, 88, 2)
+            rect(mut r.pixels, WIDTH, 158, 44, 2, 88, 2)
+        }
+        rect(mut r.pixels, WIDTH, 2, 47, 15, 10, 0)
+        txt(mut r.pixels, WIDTH, r.art, 4, 49, "P${i + 1}", color, 1)
+        for k in 0..14080u64 { r.pair[i * 14080 + k] = r.pixels[7040 + k] }
+    }
+    for k in 0..28160u64 { r.pixels[k] = r.pair[k] }
+    rect(mut r.pixels, WIDTH, 0, 87, WIDTH, 2, 0)
+    duo_status(mut r, m)
+    if (flags & 1) != 0 { leaderboard(mut r, m) }
+    else if (flags & 2) != 0 { caption(mut r, 10, "REPLAY", 10) }
+}

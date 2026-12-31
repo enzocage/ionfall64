@@ -45,17 +45,28 @@ class Replay {
   }
   start(options) {
     this.params=options;
+    this.stride=options[1]===3?40:20;
     this.count=0;
   }
-  record(flags,gun,dx,dy,fwd,side) {
+  record(flags,gun,dx,dy,fwd,side,other=null) {
     if(this.count>=36000)return;
+    const ptr=Replay.base+this.stride*this.count++;
+    this.pack(ptr,flags,gun,dx,dy,fwd,side);
+    if(other)this.pack(ptr+20,...other);
+  }
+  pack(ptr,flags,gun,dx,dy,fwd,side){
     this.bytes[0]=flags;
     this.bytes[1]=gun+1;
     this.floats[0]=dx;this.floats[1]=dy;this.floats[2]=fwd;this.floats[3]=side;
-    this.ram.put(Replay.base+20*this.count++,this.bytes);
+    this.ram.put(ptr,this.bytes);
+  }
+  command(ptr){
+    this.bytes.set(this.ram.get(ptr,20));
+    return [this.bytes[0],this.bytes[1]-1,...this.floats];
   }
   play(engine,index) {
-    this.bytes.set(this.ram.get(Replay.base+20*index,20));
-    return engine.tick(this.bytes[0],this.bytes[1]-1,...this.floats);
+    const ptr=Replay.base+this.stride*index;
+    const other=this.stride===40?this.command(ptr+20):null;
+    return engine.tick(...this.command(ptr),other);
   }
 }

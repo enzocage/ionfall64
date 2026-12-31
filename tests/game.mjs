@@ -13,20 +13,21 @@ function script(i) {
 }
 const time=performance.now();
 let frames=0,ticks=0;
-for(let map=0;map<3;map++)for(let mode=0;mode<3;mode++) {
+for(let map=0;map<3;map++)for(let mode=0;mode<4;mode++) {
   const skill=(map+mode)%3;
   const params=[map,mode,skill,5,mode===1?99:5,0xf00dcafe+map*3+mode];
   game.start(...params);
   replay.start(params);
   const first=game.stats();
-  assert.equal(first[2],mode===1?2:6);
+  assert.equal(first[2],mode===1||mode===3?2:6);
   assert.equal(first[10],mode===2?3:0);
   let winner=-1,soundCount=0;
   for(let i=0;i<36000 && winner<0;i++){
     const cmd=script(i);
+    if(mode===3)cmd.push(script(i+820));
     replay.record(...cmd);
     winner=game.tick(...cmd);
-    assert.ok(winner>=-1 && winner<first[2]);
+    assert.ok(winner>=-1 && (winner<first[2]||winner===6));
     if(i%79===0){
       const s=game.stats();
       assert.equal(s[0],i+1);
@@ -65,6 +66,6 @@ for(let map=0;map<3;map++)for(let mode=0;mode<3;mode++) {
   console.log('Map',map,'mode',mode,'winner',winner,'at tick',end[0],'- replay matches');
 }
 assert.ok(board.banks.has(0x10000) && !board.banks.has(0));
-assert.ok(board.banks.size<=11);
+assert.ok(board.banks.size<=22);
 console.log(2*ticks,'ticks,',frames,'sampled renders,',board.banks.size,'high RAM banks,',
             Math.round(performance.now()-time),'ms');

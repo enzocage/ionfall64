@@ -1,10 +1,10 @@
 const MAPS=['SONNENWERK','RELAIS','GLUTKERN'];
-const MODES=['DEATHMATCH','DUELL','INSTAGIB'];
+const MODES=['DEATHMATCH','DUELL','INSTAGIB','2 SPIELER'];
 const NAMES=['DU','ROST','VIPER','NOVA','FROST','FUNKE'];
 const LIMITS=[5,10,15,20];
 const DEFAULTS={map:0,mode:0,skill:1,bots:3,limit:1,crt:1,muted:0,music:5,effects:8,
   sense:5,boot:0,logo:0,invert:0,assist:0};
-const MAX={map:2,mode:2,skill:2,bots:5,limit:3,crt:1,muted:1,music:10,effects:10,
+const MAX={map:2,mode:3,skill:2,bots:5,limit:3,crt:1,muted:1,music:10,effects:10,
   sense:10,boot:2,logo:1,invert:1,assist:1};
 function preferences(){
   const cfg={...DEFAULTS};
@@ -70,8 +70,8 @@ class DisplayMenu {
     case 'setup':
       row(39,18,'KARTE','map',MAPS);
       row(57,18,'MODUS','mode',MODES);
-      if(cfg.mode!==1)row(75,18,'BOTS','bots',[0,1,2,3,4,5],1);
-      row(93,18,'STUFE','skill',['LEICHT','NORMAL','HART']);
+      if(cfg.mode!==1&&cfg.mode!==3)row(75,18,'BOTS','bots',[0,1,2,3,4,5],1);
+      if(cfg.mode!==3)row(93,18,'STUFE','skill',['LEICHT','NORMAL','HART']);
       row(111,18,'FRAGS','limit',LIMITS);
       row(142,17,'SPIELEN','play');
       row(161,16,'ZURuCK','back');
@@ -164,7 +164,7 @@ class DisplayMenu {
       return this.buf;
     }
     this.header(({studio:'SID-STUDIO',options:'OPTIONEN',setup:'ARENA',pause:'PAUSE',help:'STEUERUNG',
-      rules:'SPIELREGELN',result:summary?.[1]===0?'SIEG!':'RUNDE VORBEI'})[this.page]);
+      rules:'SPIELREGELN',result:summary?.[1]===6?'UNENTSCHIEDEN':state.duo&&summary?'SIEG  P'+(summary[1]+1):summary?.[1]===0?'SIEG!':'RUNDE VORBEI'})[this.page]);
     if(this.page==='studio'){
       const addr=state.pc.e.counter().toString(16).padStart(4,'0').toUpperCase();
       this.text(9,32,'6510  $'+addr,15);
@@ -182,7 +182,11 @@ class DisplayMenu {
       const error=state.songError&&time<state.errorUntil;
       this.center(108,error?state.songError:state.song?.title||'NULL ORBIT',error?10:1);
     }else if(this.page==='help'){
-      const help=state.mobile?[
+      const help=state.duo?[
+        ['P1 OBEN','WASD / MAUS'],['P1 FEUER','KLICK'],['P1 SPRUNG','LEERTASTE'],
+        ['P2 UNTEN','I J K L'],['ZIELEN','PFEILTASTEN'],['FEUERN','ENTER'],['SPRUNG','SHIFT R'],
+        ['WAFFEN','U / O'],['P2 AUCH','GAMEPAD']
+      ]:state.mobile?[
         ['BEWEGEN','LINKS ZIEHEN'],['ZIELEN','RECHTS'],['FEUERN','ZIELKREIS'],['SPRUNG','PFEIL'],
         ['WAFFE','PFEILPAAR'],['PAUSE','II'],['TON','SOUND'],['BILD','FULL']
       ]:[
@@ -207,11 +211,11 @@ class DisplayMenu {
       const ranked=Array.from({length:s[2]},(_,i)=>i).sort((a,b)=>s[16+2*b]-s[16+2*a]);
       ranked.forEach((id,j)=>{
         const c=id===0?7:15,y=47+12*j;
-        this.text(11,y,NAMES[id],c);
+        this.text(11,y,state.duo?'P'+(id+1):NAMES[id],c);
         this.text(76,y,''+s[16+2*id],c);
         this.text(127,y,''+s[17+2*id],c);
       });
-      this.center(122,'BESTE SERIE  '+s[6],13);
+      this.center(122,state.duo?MAPS[cfg.map]:'BESTE SERIE  '+s[6],13);
     }
     for(let i=0;i<this.rows.length;i++){
       const {y,h,label,key,values,min}=this.rows[i], hot=i===this.index;
@@ -235,6 +239,10 @@ class DisplayMenu {
           this.text(138-6*val.length,py,'<',7);this.text(148,py,'>',7);
         }
       }
+    }
+    if(this.page==='setup'&&cfg.mode===3){
+      this.text(16,80,'P1   WASD / MAUS',3);
+      this.text(16,96,'P2   IJKL / GAMEPAD',10);
     }
     if(this.page==='setup'&&cfg.mode===1){
       this.text(16,80,'BOTS',12); this.text(134,80,'1',12);

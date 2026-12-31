@@ -47,11 +47,11 @@ def desktop(browser):
     snapshot(p, "studio")
     # Use a known, original tune, and a tiny malformed file. The page must
     # never transmit either one. Also exercise the real file picker action.
-    with p.expect_file_chooser() as picker:
+    with p.expect_file_chooser(timeout=15000) as picker:
         k.press("Enter")
     picker.value.set_files({"name": "bad.sid", "mimeType": "audio/prs.sid", "buffer": b"bad"})
     p.wait_for_function("document.querySelector('#announce').textContent.includes('DATEI')")
-    with p.expect_file_chooser() as picker:
+    with p.expect_file_chooser(timeout=15000) as picker:
         k.press("Enter")
     picker.value.set_files("dist/null-orbit.sid")
     p.wait_for_function("document.querySelector('#announce').textContent.includes('NULL ORBIT 1 / 1')")
@@ -111,6 +111,23 @@ def desktop(browser):
     state(p, "boot")
     k.press("Space")
     state(p, "title")
+    p.mouse.click(*point(p, 26, 113))
+    state(p, "setup")
+    k.press("ArrowDown")
+    k.press("ArrowLeft")
+    assert "2 SPIELER" in p.locator("#announce").text_content()
+    k.press("ArrowDown")
+    k.press("ArrowDown")
+    k.press("Enter")
+    state(p, "play")
+    k.down("i")
+    k.down("Enter")
+    p.wait_for_timeout(270)
+    k.up("i")
+    k.up("Enter")
+    snapshot(p, "duel")
+    k.press("p")
+    state(p, "pause")
     p.close()
     print("Desktop offline · title, PSID picker, sound, CRT, menu, intro, play, scores, pause and power")
 

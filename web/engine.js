@@ -15,7 +15,8 @@ class Engine {
   start(map,mode,skill,bots,limit,seed) {
     this.e.ion_start(this.handle,map,mode,skill,bots,limit,seed);
   }
-  tick(flags,weapon,turn,tilt,forward,side) {
+  tick(flags,weapon,turn,tilt,forward,side,other=null) {
+    if(other)this.e.ion_second(this.handle,...other);
     return this.e.ion_step(this.handle,flags,weapon,turn,tilt,forward,side);
   }
   stats() {

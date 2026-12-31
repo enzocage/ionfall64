@@ -71,3 +71,26 @@ test "fighters finish matches on every map and stay inside their bounds" {
         assert m.winner >= 0
     }
 }
+
+test "local duel uses independent controls, ammo, aim and clocks" {
+    let m = new_match(0, SPLIT, 2, 5, 5, 42)
+    assert m.fighters.len() == 2
+    let pos = m.fighters[1].p
+    m.partner = Controls { jump: true, weapon: 4, side: 1.0, yaw: 0.1 }
+    tick(mut m, Controls {})
+    assert m.fighters[1].p.y > pos.y && m.fighters[1].gun == LANCE
+    assert m.fighters[0].p.y == 0.0 && m.fighters[0].gun == RIFLE
+    m = new_match(2, SPLIT, 0, 0, 1, 42)
+    m.partner = Controls { fire: true, assist: true }
+    for _ in 0..110u64 { tick(mut m, Controls {}) }
+    assert m.winner == 1 && m.fighters[0].deaths == 1
+}
+
+test "equal frag count at the time limit is a draw" {
+    let m = new_match(1, SPLIT, 1, 1, 5, 86)
+    m.ticks = 35999
+    tick(mut m, Controls {})
+    assert m.winner == DRAW
+    tick(mut m, Controls {})
+    assert m.ticks == 36000
+}

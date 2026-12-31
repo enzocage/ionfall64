@@ -41,8 +41,9 @@ class Joypad {
       this.jump=down(0)||down(6);
       this.turn=axis(2)*.028;
       this.pitch=(app.cfg.invert?1:-1)*axis(3)*.020;
-      if(hit(4))app.gun=-1;
-      if(hit(5)||hit(3))app.gun=5;
+      const gun=app.duo?'gun2':'gun';
+      if(hit(4))app[gun]=-1;
+      if(hit(5)||hit(3))app[gun]=5;
     }else if(hit(1)){
       if(app.state!=='title')app.back();
     }else if(hit(9)&&app.state==='pause')app.resume();

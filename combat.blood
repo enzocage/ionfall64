@@ -4,7 +4,9 @@ priv const RECOVERY: [i32; 4] = [11, 76, 80, 120]
 priv const HARM: [i32; 4] = [13, 11, 88, 98]
 priv const AMMO: [i32; 4] = [0, 7, 5, 4]
 priv const INSTA: u32 = 2
+priv const SPLIT: u32 = 3
 priv const NO_WINNER: i32 = -1
+priv const DRAW: i32 = 6
 
 @derive(Copy)
 priv struct Missile {
@@ -62,6 +64,7 @@ priv struct Match {
     streak: i32 = 0
     peak: i32 = 0
     hit_angle: f32 = 0.0
+    partner: Controls = Controls {}
 }
 
 priv fn spawn(start: Start, mode: u32) -> Fighter {
@@ -78,12 +81,15 @@ priv fn new_match(map_id: u32, mode: u32, skill: u32, bots: u32, limit: i32, see
     let arena = level(map_id)
     let nav = survey(arena)
     let roster = Vec.new<Fighter>()
-    let count = if mode == 1 { 2u64 } else { std.num.clamp(bots, 1, 5).to_u64() + 1 }
+    let count = if mode == 1 || mode == SPLIT { 2u64 } else { std.num.clamp(bots, 1, 5).to_u64() + 1 }
     for i in 0..count {
-        let f = spawn(arena.starts[i], mode)
+        let pos = if mode == SPLIT && map_id == 0 && i == 1 { 6u64 } else { i }
+        let f = spawn(arena.starts[pos], mode)
         f.think = 6 * i.to_i32()
         f.roam = (i + 3) % arena.drops.len()
-        if i > 0 {
+        if mode == SPLIT {
+            f.safety = 0
+        } else if i > 0 {
             f.gun = if mode == INSTA { LANCE } else { (i + map_id.to_u64()) % 3 }
             // Give a first-time player time to face the action, even after
             // firing cancels their spawn shield. Stagger the first shots.
@@ -103,6 +109,11 @@ priv fn sound(mut m: Match, id: u32, p: math.Vec3, level: f32) {
     let dist = off.length()
     let side = sight(m.fighters[0].yaw + std.f32.HALF_PI, 0.0)
     let pan = off.dot(side) / dist.max(2.0)
+    if m.mode == SPLIT {
+        let other = p.distance(m.fighters[1].p)
+        pan = ((dist - other) * 0.16).clamp(-0.74, 0.74)
+        dist = dist.min(other)
+    }
     let gain = level / (1.0 + dist * 0.13)
     if gain >= 0.09 { m.sounds.push(Sound { id, pan, level: gain }) }
 }
@@ -153,6 +164,7 @@ priv fn damage(mut m: Match, victim: u64, owner: u64, points: i32, push: math.Ve
         m.hits += 1
         sound(mut m, 6, pos, 0.95)
     }
+    if m.mode == SPLIT && owner != victim { m.fighters[owner].hit = 18 }
     if m.fighters[victim].life > 0 {
         sparks(mut m, pos, 10, 4, 3.2)
         return
@@ -235,7 +247,7 @@ priv fn shot(mut m: Match, shooter: u64, aim: math.Vec3) {
     let power = m.fighters[shooter].power > 0
     if shooter == 0 { m.fired += 1 }
     if m.mode != INSTA && gun != RIFLE { m.fighters[shooter].ammo[gun] -= 1 }
-    let bot_pause = if shooter == 0 { 0 } else { 23 - (m.skill.to_i32() * 10) }
+    let bot_pause = if shooter == 0 || m.mode == SPLIT { 0 } else { 23 - (m.skill.to_i32() * 10) }
     m.fighters[shooter].delay = RECOVERY[gun] + bot_pause
     m.fighters[shooter].recoil = if gun == RIFLE { 9 } else { 23 }
     m.fighters[shooter].safety = 0

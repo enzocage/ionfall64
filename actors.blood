@@ -71,7 +71,7 @@ priv fn tracer(mut r: Raster, cam: Camera, t: Trail) {
     }
 }
 
-priv fn actors(mut r: Raster, c: Camera, m: Match) {
+priv fn actors(mut r: Raster, c: Camera, m: Match, who: u64) {
     if m.mode != INSTA {
         let bob = (m.ticks.to_f32() * 0.035).sin() * 0.11
         for d in m.arena.drops {
@@ -87,7 +87,8 @@ priv fn actors(mut r: Raster, c: Camera, m: Match) {
             }
         }
     }
-    for id in 1..m.fighters.len() {
+    for id in 0..m.fighters.len() {
+        if id == who { continue }
         let f = m.fighters[id]
         if f.dead > 0 { continue }
         let bottom = floor_at(m.arena, f.p)
@@ -97,7 +98,8 @@ priv fn actors(mut r: Raster, c: Camera, m: Match) {
         let front = sight(f.yaw, 0.0)
         let rear: u64 = if front.dot(dx) < 0.0 { 1 } else { 0 }
         let frame_id = ((f.bob.abs() * 0.84).to_u64() + id) % 4
-        let image = BOTS + ((id - 1) * 8 + rear * 4 + frame_id) * 32 * 56
+        let skin = if id == 0 { 3u64 } else { id - 1 }
+        let image = BOTS + (skin * 8 + rear * 4 + frame_id) * 32 * 56
         let color: u8 = if f.hurt > 21 { 1 } else if f.safety > 0 { 14 } else if f.power > 0 { 3 } else { 0 }
         let flip = front.x * dx.z > front.z * dx.x
         let center = f.p.add(math.Vec3.Y.scale(HEIGHT * 0.5))

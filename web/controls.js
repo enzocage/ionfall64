@@ -41,7 +41,7 @@ function controls(app){
     if(document.activeElement?.tagName==='BUTTON'&&(e.code==='Enter'||e.code==='Space'))return;
     const k=e.code;
     if(k==='Tab'&&app.state!=='play'&&app.state!=='replay')return;
-    if(!/^(Key[WASDPCFMXQE]|ControlLeft|ControlRight|Digit[1-4]|Numpad[1-4]|F1|F3|Arrow\w+|Enter|Space|Escape|Tab|Backspace)$/.test(k))return;
+    if(!/^(Key[WASDPCFMXQEIJKLUO]|ShiftRight|NumpadEnter|ControlLeft|ControlRight|Digit[1-4]|Numpad[1-4]|F1|F3|Arrow\w+|Enter|Space|Escape|Tab|Backspace)$/.test(k))return;
     e.preventDefault();
     if(e.repeat)return;
     enable();
@@ -68,6 +68,10 @@ function controls(app){
       app.keys.add(k);
       if(k==='ControlLeft'||k==='ControlRight'||k==='KeyX')app.tap=true;
       if(k==='Space')app.hop=true;
+      if(k==='Enter'||k==='NumpadEnter')app.tap2=true;
+      if(k==='ShiftRight')app.hop2=true;
+      if(k==='KeyU')app.gun2=-1;
+      if(k==='KeyO')app.gun2=5;
       if(k==='KeyQ')app.gun=-1;
       if(k==='KeyE')app.gun=5;
       if(k.startsWith('Digit')||k.startsWith('Numpad'))app.gun=Number(k.at(-1));
