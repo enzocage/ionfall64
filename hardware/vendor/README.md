@@ -1,0 +1,1 @@
+Unveränderte Header aus [floooh/chips](https://github.com/floooh/chips/tree/7ef8776f637a6424ac615da64de6b968b06de791), Stand 7ef8776f637a6424ac615da64de6b968b06de791. Lizenz in LICENSE.

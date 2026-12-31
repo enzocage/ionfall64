@@ -1,0 +1,20 @@
+SHELL := /bin/sh
+CC = clang
+CFLAGS = -O3 -std=c11 -ffreestanding -nostdlib -mbulk-memory -target wasm32-unknown-unknown -Ihardware/include -Wl,--no-entry -Wl,--export-memory -Wl,--strip-all
+CHIPS := $(wildcard hardware/vendor/*.h hardware/include/*.h) hardware/common.h
+.PHONY: all check test serve
+all: dist/index.html
+build dist:
+	mkdir -p $@
+build/c64.wasm: hardware/machine.c $(CHIPS) | build
+	$(CC) $(CFLAGS) $< -o $@
+build/sid.wasm: hardware/audio.c $(CHIPS) | build
+	$(CC) $(CFLAGS) $< -o $@
+build/game.wasm: $(wildcard *.blood) package.lock | build
+	blood build ionfall64 --target wasm32-unknown-unknown --emit cdylib --release -o $@
+build/boot.rom: hardware/boot.asm | build
+	64tass -a -B -b -o $@ $<
+build/ionfall.prg: hardware/ionfall.asm $(wildcard assets/sr*) | build
+	64tass -a -B -o $@ $<
+build/chargen.bin: tools/charset.py | build
+	python3 $<
