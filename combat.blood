@@ -65,6 +65,12 @@ priv struct Match {
     peak: i32 = 0
     hit_angle: f32 = 0.0
     partner: Controls = Controls {}
+    first: bool = false
+    lead: i32 = 0
+    next_lead: i32 = 0
+    last_frag: i32 = -1000
+    frag_mark: i32 = 4
+    precision: u32 = 0
 }
 
 priv fn spawn(start: Start, mode: u32) -> Fighter {
@@ -148,6 +154,7 @@ priv fn age_fx(mut m: Match) {
 
 priv fn damage(mut m: Match, victim: u64, owner: u64, points: i32, push: math.Vec3) {
     if m.fighters[victim].dead > 0 || m.fighters[victim].safety > 0 { return }
+    let previous = m.fighters[victim].life
     let dmg = if owner == victim { points / 2 } else { points }
     let absorb = std.num.min(m.fighters[victim].shield, dmg * 2 / 3)
     let pos = middle(m.fighters[victim])
@@ -166,6 +173,9 @@ priv fn damage(mut m: Match, victim: u64, owner: u64, points: i32, push: math.Ve
     }
     if m.mode == SPLIT && owner != victim { m.fighters[owner].hit = 18 }
     if m.fighters[victim].life > 0 {
+        if victim == 0 && previous > 25 && m.fighters[victim].life <= 25 && m.mode != SPLIT {
+            callout(mut m, 53)
+        }
         sparks(mut m, pos, 10, 4, 3.2)
         return
     }
@@ -191,6 +201,7 @@ priv fn damage(mut m: Match, victim: u64, owner: u64, points: i32, push: math.Ve
         m.streak = 0
         m.notice_age = 0
     }
+    frag_voice(mut m, victim, owner)
     sparks(mut m, pos, 2, 36, 5.2)
     sound(mut m, 11, pos, 0.92)
     if m.fighters[owner].frags >= m.limit && m.winner < 0 { m.winner = owner.to_i32() }
@@ -284,6 +295,15 @@ priv fn shot(mut m: Match, shooter: u64, aim: math.Vec3) {
             let hue: u8 = if gun == LANCE { 3 } else if power { 13 } else { 7 }
             m.trails.push(Trail { a: muzzle, b: pos, color: hue, life: if gun == LANCE { 30 } else { 5 },
                 wide: gun == LANCE })
+        }
+    }
+    if gun == LANCE && shooter == 0 {
+        let hit = false
+        for dmg in round_damage { if dmg > 0 { hit = true } }
+        if hit { m.precision += 1 } else { m.precision = 0 }
+        if m.precision == 2 {
+            callout(mut m, 67)
+            m.precision = 0
         }
     }
     for i in 0..m.fighters.len() {

@@ -1,6 +1,6 @@
 class Speakers {
-  constructor(game,board,driver,worklet){
-    this.args={game,board,driver};
+  constructor(game,board,driver,sam,worklet){
+    this.args={game,board,driver,sam};
     this.worklet=worklet;
     this.ctx=null;
     this.failed=false;
@@ -33,14 +33,14 @@ class Speakers {
         finally{URL.revokeObjectURL(url);}
       }
       if(!this.node){
-        const rack=new SidRack(this.args.game,this.args.board,this.args.driver,ctx.sampleRate);
+        const rack=new SidRack(this.args.game,this.args.board,this.args.driver,ctx.sampleRate,this.args.sam);
         rack.report=data=>this.receive(data);
         this.node=ctx.createScriptProcessor(1024,0,2);
         this.node.onaudioprocess=e=>rack.fill(e.outputBuffer.getChannelData(0),e.outputBuffer.getChannelData(1));
         this.send=msg=>rack.message(msg);
       }
       this.node.connect(ctx.destination);
-      this.send({mix:this.mix??[.3,.7]});
+      this.send({mix:this.mix??[.3,.7],style:this.style??1});
       for(const msg of this.pending)this.send(msg);
       this.pending=[];
     } catch (e) {
@@ -54,7 +54,8 @@ class Speakers {
   }
   levels(cfg,play,silent=false){
     this.mix=cfg.muted||silent?[0,0]:[cfg.music*(play?.047:.079),cfg.effects*.094];
-    if(this.send)this.send({mix:this.mix});
+    this.style=cfg.muted||silent?0:cfg.voice;
+    if(this.send)this.send({mix:this.mix,style:this.style});
   }
   event(id,level=.67){
     this.post({sounds:[id,0,level]});

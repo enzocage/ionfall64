@@ -2,9 +2,10 @@ const MAPS=['SONNENWERK','RELAIS','GLUTKERN'];
 const MODES=['DEATHMATCH','DUELL','INSTAGIB','2 SPIELER'];
 const NAMES=['DU','ROST','VIPER','NOVA','FROST','FUNKE'];
 const LIMITS=[5,10,15,20];
-const DEFAULTS={map:0,mode:0,skill:1,bots:3,limit:1,crt:1,muted:0,music:5,effects:8,
+const VOICE_NAMES=['AUS','KLASSIK','TIEF','HELL'];
+const DEFAULTS={voice:1,map:0,mode:0,skill:1,bots:3,limit:1,crt:1,muted:0,music:5,effects:8,
   sense:5,boot:0,logo:0,invert:0,assist:0};
-const MAX={map:2,mode:3,skill:2,bots:5,limit:3,crt:1,muted:1,music:10,effects:10,
+const MAX={voice:3,map:2,mode:3,skill:2,bots:5,limit:3,crt:1,muted:1,music:10,effects:10,
   sense:10,boot:2,logo:1,invert:1,assist:1};
 function preferences(){
   const cfg={...DEFAULTS};
@@ -78,16 +79,17 @@ class DisplayMenu {
       break;
     case 'options':{
       const yes=['AUS','EIN'],number=[0,1,2,3,4,5,6,7,8,9,10];
-      row(29,15,'MUSIK','music',number);
-      row(44,15,'EFFEKTE','effects',number);
-      row(59,15,'MAUS','sense',number,1);
-      row(74,15,'Y UMKEHREN','invert',yes);
-      row(89,15,'ZIELHILFE','assist',yes);
-      row(104,15,'RoHRE','crt',yes);
-      row(119,15,'LOADER','boot',['EINMAL','IMMER','AUS']);
-      row(134,15,'SUNRIDERS','logo',['1 ZEILE','2 ZEILEN']);
-      row(149,15,'SID-STUDIO','studio');
-      row(165,15,'ZURuCK','back');
+      row(29,14,'MUSIK','music',number);
+      row(43,14,'EFFEKTE','effects',number);
+      row(57,14,'S.A.M.','voice',VOICE_NAMES);
+      row(71,14,'MAUS','sense',number,1);
+      row(85,14,'Y UMKEHREN','invert',yes);
+      row(99,14,'ZIELHILFE','assist',yes);
+      row(113,14,'RoHRE','crt',yes);
+      row(127,14,'LOADER','boot',['EINMAL','IMMER','AUS']);
+      row(141,14,'SUNRIDERS','logo',['1 ZEILE','2 ZEILEN']);
+      row(155,14,'SID-STUDIO','studio');
+      row(169,14,'ZURuCK','back');
       break;
     }
     case 'studio':

@@ -8,7 +8,7 @@ build dist:
 	mkdir -p $@
 build/c64.wasm: hardware/machine.c $(CHIPS) | build
 	$(CC) $(CFLAGS) $< -o $@
-build/sid.wasm: hardware/audio.c hardware/psid.h $(CHIPS) | build
+build/sid.wasm: hardware/audio.c hardware/psid.h hardware/sam.h $(CHIPS) | build
 	$(CC) $(CFLAGS) $< -o $@
 build/game.wasm: $(wildcard *.blood) package.lock | build
 	blood build ionfall64 --target wasm32-unknown-unknown --emit cdylib --release -o $@
@@ -20,9 +20,11 @@ build/chargen.bin: tools/charset.py | build
 	python3 $<
 build/atlas.bin build/cover.bin &: tools/art.mjs tools/cover.mjs tools/pixels.mjs tools/glyphs.mjs tools/world.mjs tools/sprites.mjs | build
 	node tools/art.mjs
+build/sam.bin: tools/sam.py | build
+	python3 tools/sam.py $(SAM_C64)
 build/driver.bin: hardware/driver.asm | build
 	64tass -a -B -b -o $@ $<
-check: classic build/c64.wasm build/boot.rom build/ionfall.prg build/chargen.bin build/game.wasm build/atlas.bin build/sid.wasm build/driver.bin
+check: classic build/sam.bin build/c64.wasm build/boot.rom build/ionfall.prg build/chargen.bin build/game.wasm build/atlas.bin build/sid.wasm build/driver.bin
 	blood check
 	blood lint
 	blood test
@@ -32,7 +34,8 @@ check: classic build/c64.wasm build/boot.rom build/ionfall.prg build/chargen.bin
 	node tests/classic.mjs
 	node tests/sound.mjs
 	node tests/psid.mjs
-dist/index.html: $(wildcard web/*) hardware/vendor/LICENSE tools/build.mjs build/game.wasm build/c64.wasm build/sid.wasm build/boot.rom build/ionfall.prg build/driver.bin build/atlas.bin build/cover.bin build/chargen.bin | dist
+	node tests/voice.mjs
+dist/index.html: build/sam.bin $(wildcard web/*) hardware/vendor/LICENSE tools/build.mjs build/game.wasm build/c64.wasm build/sid.wasm build/boot.rom build/ionfall.prg build/driver.bin build/atlas.bin build/cover.bin build/chargen.bin | dist
 	node tools/build.mjs
 serve: all
 	python3 -m http.server 3000 --bind 0.0.0.0 --directory dist

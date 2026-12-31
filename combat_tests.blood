@@ -94,3 +94,28 @@ test "equal frag count at the time limit is a draw" {
     tick(mut m, Controls {})
     assert m.ticks == 36000
 }
+
+test "the announcer counts down frags once and calls the winner" {
+    let m = new_match(1, SPLIT, 0, 0, 5, 65)
+    for n in 1..5i32 {
+        m.fighters[0].frags = n
+        frag_voice(mut m, 1, 0)
+    }
+    assert m.sounds.len() == 4 && m.sounds[0].id == 41
+    assert m.sounds[1].id == 38 && m.sounds[2].id == 39 && m.sounds[3].id == 40
+    frag_voice(mut m, 1, 0)
+    assert m.sounds.len() == 4
+    m.winner = 1
+    time_voice(mut m)
+    assert m.sounds[4].id == 58
+}
+
+test "last seconds fire exactly at 120 Hz boundaries" {
+    let m = new_match(1, 0, 0, 2, 10, 86)
+    for n in 34799..36000i32 {
+        m.ticks = n
+        time_voice(mut m)
+    }
+    assert m.sounds.len() == 6 && m.sounds[0].id == 64
+    assert m.sounds[5].id == 36
+}

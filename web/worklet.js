@@ -1,8 +1,8 @@
 class QuadSid extends AudioWorkletProcessor {
   constructor(options) {
     super();
-    const {game,board,driver}=options.processorOptions;
-    this.rack=new SidRack(game,board,driver,sampleRate);
+    const {game,board,driver,sam}=options.processorOptions;
+    this.rack=new SidRack(game,board,driver,sampleRate,sam);
     this.rack.report=data=>this.port.postMessage(data);
     this.port.onmessage=e=>this.rack.message(e.data);
   }

@@ -45,7 +45,7 @@ for(let map=0;map<3;map++)for(let mode=0;mode<4;mode++) {
       const fx=game.sounds();
       soundCount+=fx.length/3;
       for(let j=0;j<fx.length;j+=3) {
-        assert.ok(fx[j]>=1 && fx[j]<=22);
+        assert.ok(fx[j]>=1 && (fx[j]<=22||fx[j]>=32&&fx[j]<=69));
         assert.ok(Math.abs(fx[j+1])<=1.00001 && fx[j+2]>=0 && fx[j+2]<1.2);
       }
     }

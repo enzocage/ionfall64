@@ -42,6 +42,7 @@ priv fn collect(mut m: Match, who: u64) {
             m.fighters[who].shield = std.num.min(125, m.fighters[who].shield + 60)
         } else if d.kind == BOOST {
             m.fighters[who].power = 1200
+            if who == 0 || m.mode == SPLIT { callout(mut m, 51) }
         } else {
             let count = m.fighters[who].ammo[d.kind]
             if count >= 32 { continue }
@@ -205,6 +206,7 @@ priv fn tick(mut m: Match, cmd: Controls) {
         m.fighters[i].hit = std.num.max(0, m.fighters[i].hit - 1)
         m.fighters[i].safety = std.num.max(0, m.fighters[i].safety - 1)
         m.fighters[i].delay = std.num.max(0, m.fighters[i].delay - 1)
+        if i == 0 && m.fighters[i].power == 1 { callout(mut m, 52) }
         m.fighters[i].power = std.num.max(0, m.fighters[i].power - 1)
         m.fighters[i].recoil = std.num.max(0, m.fighters[i].recoil - 1)
         if i == 0 {
@@ -229,4 +231,5 @@ priv fn tick(mut m: Match, cmd: Controls) {
         }
         m.winner = if tie { DRAW } else { winner.to_i32() }
     }
+    time_voice(mut m)
 }

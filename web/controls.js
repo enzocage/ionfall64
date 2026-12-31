@@ -41,7 +41,7 @@ function controls(app){
     if(document.activeElement?.tagName==='BUTTON'&&(e.code==='Enter'||e.code==='Space'))return;
     const k=e.code;
     if(k==='Tab'&&app.state!=='play'&&app.state!=='replay')return;
-    if(!/^(Key[WASDPCFMXQEIJKLUO]|ShiftRight|NumpadEnter|ControlLeft|ControlRight|Digit[1-4]|Numpad[1-4]|F1|F3|Arrow\w+|Enter|Space|Escape|Tab|Backspace)$/.test(k))return;
+    if(!/^(Key[WASDPCFMXQEIJKLUOV]|ShiftRight|NumpadEnter|ControlLeft|ControlRight|Digit[1-4]|Numpad[1-4]|F1|F3|Arrow\w+|Enter|Space|Escape|Tab|Backspace)$/.test(k))return;
     e.preventDefault();
     if(e.repeat)return;
     enable();
@@ -49,6 +49,11 @@ function controls(app){
     if(app.state==='off'){if(k==='Space'||k==='Enter')app.power();return;}
     if(k==='KeyM'){audible();return;}
     if(k==='KeyC'){scan();return;}
+    if(k==='KeyV'){
+      app.cfg.voice=(app.cfg.voice+1)%VOICE_NAMES.length;
+      app.apply();app.audio.post({say:40});
+      return;
+    }
     if(k==='Escape'||k==='Backspace'){
       if(document.body.classList.contains('wide')&&!document.fullscreenElement&&app.state==='title')wide(false);
       else app.back();

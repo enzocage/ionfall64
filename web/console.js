@@ -49,6 +49,7 @@ class Console64 {
     $('monitor').classList.toggle('touchplay',playing&&this.mobile);
     if(!playing&&state!=='boot'&&document.pointerLockElement)document.exitPointerLock();
     if(!playing&&state!=='replay'&&state!=='off'&&state!=='boot')this.menu.goto(state,this.cfg,back,option);
+    if(['off','title','pause','replay'].includes(state))this.audio.post({silence:true});
     this.audio.levels(this.cfg,playing||state==='replay',state==='off'||document.hidden);
     this.announce();
     this.dirty=true;
@@ -110,7 +111,8 @@ class Console64 {
     this.loopIntro=!play&&!quick;
     this.playedIntro=true;
     this.switchTo('boot');
-    this.audio.post({start:true});
+    this.introFrame=0;
+    this.audio.post({start:true,say:play?33:32});
     this.audio.event(22,.6);
   }
   begin(skipBoot=false){
@@ -128,6 +130,7 @@ class Console64 {
     this.game.start(...params);
     this.memory.start(params);
     this.switchTo('play');
+    this.audio.post({say:37});
     this.audio.event(18);
   }
   finish(){
@@ -188,7 +191,8 @@ class Console64 {
     if(row.values) {
       this.menu.change(this.cfg,dir);
       this.apply();
-      this.audio.event(17,.55);
+      if(row.key==='voice')this.audio.post({say:40});
+      else this.audio.event(17,.55);
       return;
     }
     this.audio.event(18);
@@ -275,6 +279,12 @@ class Console64 {
       if(phase===2&&old!==2){
         if(this.loopIntro)this.pc.ram[0x2a0]=2;
         this.audio.event(13,.55);
+      }
+      if(this.bootToGame&&phase===2){
+        ++this.introFrame;
+        if(this.introFrame===38)this.audio.event(34);
+        if(this.introFrame===88)this.audio.event(35);
+        if(this.introFrame===138)this.audio.event(36);
       }
       changed=true;
       if(phase===3){

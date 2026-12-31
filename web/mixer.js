@@ -1,7 +1,7 @@
 // The same class runs in the AudioWorklet, its local fallback and the
 // offline tests. It transports register blocks only. The chips make the sound.
 class SidRack {
-  constructor(game,board,driver,rate) {
+  constructor(game,board,driver,rate,sam=null) {
     this.b=new WebAssembly.Instance(game).exports;
     this.b.__wasm_call_ctors?.();
     this.ptr=this.b.blood_alloc(128,16);
@@ -9,6 +9,7 @@ class SidRack {
     const e=this.s=new WebAssembly.Instance(board).exports;
     new Uint8Array(e.memory.buffer,e.driver(),driver.length).set(driver);
     e.init(rate);
+    this.voice=sam?new Voice(e,sam):null;
     this.regs=new Uint8Array(e.memory.buffer,e.regs(),128);
     this.left=new Float32Array(e.memory.buffer,e.output(0),2048);
     this.right=new Float32Array(e.memory.buffer,e.output(1),2048);
@@ -38,6 +39,9 @@ class SidRack {
     }
   }
   message(data) {
+    if('style' in data)this.voice?.set(data.style,data.style ? .98 : 0);
+    if('say' in data)this.voice?.call(data.say,true);
+    if(data.silence)this.voice?.reset();
     if('probe' in data)this.probe=!!data.probe;
     if('song' in data)this.select(data.song);
     if(data.mix) {
@@ -52,14 +56,17 @@ class SidRack {
     }
   }
   trigger(id,pan,gain) {
+    if(id>=32){this.voice?.call(id);return;}
     if(!id || gain<.06 || this.fx===0)return;
     const important=[5,9,10,11,12,15,18,19,20,21].includes(id);
     const dual=important && Math.abs(pan)<.5 && gain>.58;
     let preferred=pan<-.09?0:pan>.09?1:this.flip;
     this.flip=1-this.flip;
+    const talking=this.s.sam_active();
     if(!dual && Math.abs(pan)<.09 && this.slots[preferred].age<14 &&
        this.slots[1-preferred].age>this.slots[preferred].age) preferred=1-preferred;
-    for(let i=0;i<2;i++){
+    if(talking)preferred=0;
+    for(let i=0;i<(talking?1:2);i++){
       if(!dual && i!==preferred) continue;
       const slot=this.slots[i];
       if(slot.age<14 && slot.gain>gain*1.35 && !important)continue;
@@ -69,6 +76,7 @@ class SidRack {
     }
   }
   pump() {
+    this.voice?.poll();
     if(!this.song)this.b.ion_score(this.frame,this.ptr,64);
 
     for(let i=0;i<2;i++){
@@ -103,7 +111,7 @@ class SidRack {
         this.remain+=this.interval;
       }
       const n=Math.min(left.length-pos,Math.floor(this.remain),2048);
-      this.s.render(n,this.music,this.aux[0],this.aux[1]);
+      this.s.render(n,this.music,this.aux[0],this.aux[1],this.voice?.level??0);
       for(let i=0;i<n;i++) {
         left[pos+i]=this.left[i];
         right[pos+i]=this.right[i];

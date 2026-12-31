@@ -47,12 +47,13 @@ def desktop(browser):
     snapshot(p, "studio")
     # Use a known, original tune, and a tiny malformed file. The page must
     # never transmit either one. Also exercise the real file picker action.
-    with p.expect_file_chooser(timeout=15000) as picker:
-        k.press("Enter")
+    assert "SID LADEN" in p.locator("#announce").text_content()
+    with p.expect_file_chooser(timeout=5000) as picker:
+        p.mouse.click(*point(p, 43, 130))
     picker.value.set_files({"name": "bad.sid", "mimeType": "audio/prs.sid", "buffer": b"bad"})
     p.wait_for_function("document.querySelector('#announce').textContent.includes('DATEI')")
-    with p.expect_file_chooser(timeout=15000) as picker:
-        k.press("Enter")
+    with p.expect_file_chooser(timeout=5000) as picker:
+        p.mouse.click(*point(p, 43, 130))
     picker.value.set_files("dist/null-orbit.sid")
     p.wait_for_function("document.querySelector('#announce').textContent.includes('NULL ORBIT 1 / 1')")
     k.press("ArrowDown")

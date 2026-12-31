@@ -1,0 +1,76 @@
+namespace ionfall64
+
+// Speech and effects travel in the same event stream. IDs 32 and above
+// select phonemes for S.A.M., never sampled game audio.
+priv fn callout(mut m: Match, id: u32) {
+    if m.sounds.len() >= 48 || id == 0 { return }
+    m.sounds.push(Sound { id, pan: 0.0, level: 1.0 })
+}
+
+priv fn leader(m: Match) -> i32 {
+    let best = m.fighters[1].frags
+    for i in 2..m.fighters.len() { best = std.num.max(best, m.fighters[i].frags) }
+    if m.fighters[0].frags > best { 1 } else if m.fighters[0].frags == best { 0 } else { -1 }
+}
+
+priv fn frag_voice(mut m: Match, victim: u64, owner: u64) {
+    let side = leader(m)
+    let changed = m.lead != side
+    m.lead = side
+    if owner == victim { return }
+    let left = m.limit - m.fighters[owner].frags
+    let first = !m.first
+    m.first = true
+    let rapid = m.ticks - m.last_frag < 330
+    if owner == 0 { m.last_frag = m.ticks }
+    if left <= 0 { return }
+    if left < m.frag_mark {
+        m.frag_mark = left
+        callout(mut m, (41 - left).to_u32())
+        return
+    }
+    if left <= 3 { return }
+    if first {
+        callout(mut m, 41)
+    } else if owner == 0 && m.streak > 0 && m.streak % 5 == 0 {
+        callout(mut m, 47)
+    } else if owner == 0 && m.streak == 3 {
+        callout(mut m, 46)
+    } else if owner == 0 && rapid {
+        callout(mut m, 45)
+    } else if changed && m.ticks > m.next_lead {
+        m.next_lead = m.ticks + 420
+        if side == 0 { callout(mut m, 44) }
+        else if m.mode == SPLIT { callout(mut m, if side > 0 { 59 } else { 60 }) }
+        else { callout(mut m, if side > 0 { 42 } else { 43 }) }
+    } else if owner == 0 {
+        let f = m.fighters[owner]
+        if f.gun == LANCE { callout(mut m, 48) }
+        else if !m.fighters[victim].ground { callout(mut m, 49) }
+        else if f.gun == ROCKET { callout(mut m, 50) }
+    }
+}
+
+priv fn time_voice(mut m: Match) {
+    if m.winner >= 0 {
+        if m.winner == DRAW { callout(mut m, 56) }
+        else if m.mode == SPLIT { callout(mut m, if m.winner == 0 { 57 } else { 58 }) }
+        else { callout(mut m, if m.winner == 0 { 54 } else { 55 }) }
+        return
+    }
+    if m.ticks % 120 != 0 { return }
+    let left = 300 - m.ticks / 120
+    let id: u32 = match left {
+        120 => 61,
+        60 => 62,
+        30 => 63,
+        10 => 64,
+        5 => 65,
+        4 => 66,
+        3 => 34,
+        2 => 35,
+        1 => 36,
+        _ => 0
+    }
+    callout(mut m, id)
+}

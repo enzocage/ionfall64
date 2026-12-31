@@ -5,7 +5,7 @@ function startConsole(){
   const pc=new Computer(module('c64.wasm'),data('boot.rom'),data('chargen.bin'),data('ionfall.prg'));
   const atlas=data('atlas.bin');
   const game=new Engine(gameModule,atlas);
-  const audio=new Speakers(gameModule,module('sid.wasm'),data('driver.bin'),WORKLET);
+  const audio=new Speakers(gameModule,module('sid.wasm'),data('driver.bin'),data('sam.bin'),WORKLET);
   const app=new Console64(game,pc,audio,data('cover.bin'),atlas.subarray(-1024));
   controls(app);
   if(location.hash==='#intro')app.boot(false);
