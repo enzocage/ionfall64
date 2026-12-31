@@ -19,7 +19,7 @@ pub fn init(art: [u8]) -> u64 {
 @export("ion_start")
 pub fn start(handle: u64, map_id: u32, mode: u32, skill: u32, bots: u32, limit: i32, seed: u32) {
     let .Some(g) = std.hot.try_box_take<Game>(handle) else { return }
-    g.battle = new_match(map_id % 3, mode % 4, skill % 3, bots, std.num.clamp(limit, 1, 99), seed.to_u64())
+    g.battle = new_match(map_id % ARENAS, mode % 4, skill % 3, bots, std.num.clamp(limit, 1, 99), seed.to_u64())
     let _ = std.hot.try_box_put(handle, move g)
 }
 
@@ -46,6 +46,7 @@ pub fn advance(handle: u64, flags: i32, weapon: i32, turn: f32, tilt: f32, forwa
 pub fn frame(handle: u64, mut target: [u8], flags: i32) {
     if target.len() < 10000 { return }
     let .Some(g) = std.hot.try_box_take<Game>(handle) else { return }
+    g.video.tick = g.battle.ticks
     if g.battle.mode == SPLIT {
         two_views(mut g.video, g.battle, flags)
     } else {

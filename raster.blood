@@ -10,12 +10,14 @@ priv const NEAR: f32 = 0.075
 
 // Layout shared with tools/art.mjs. Textures use the VIC's color indices.
 // 16 is transparent during sprite compositing, never a display color.
-priv const SKY: u64 = 3 * 8 * 4096
-priv const BOTS: u64 = SKY + 3 * 512 * 200
+priv const BANK: u64 = 12 * 4096
+priv const SKY: u64 = 6 * BANK
+priv const BOTS: u64 = SKY + 6 * 512 * 200
 priv const ICONS: u64 = BOTS + 5 * 2 * 4 * 32 * 56
 priv const GUNS: u64 = ICONS + 8 * 20 * 24
 priv const FLASH: u64 = GUNS + 4 * 96 * 72
-priv const LETTERS: u64 = FLASH + 32 * 32
+priv const FLAMES: u64 = FLASH + 32 * 32
+priv const LETTERS: u64 = FLAMES + 4 * 16 * 32
 priv const DATA_SIZE: u64 = LETTERS + 128 * 8
 
 priv struct Raster {
@@ -24,6 +26,7 @@ priv struct Raster {
     zbuf: Vec<f32>
     hud: Vec<u8>
     art: Vec<u8>
+    tick: i32 = 0
 }
 
 priv fn raster(art: [u8]) -> Raster {
@@ -64,7 +67,7 @@ priv fn camera_for(m: Match, who: u64) -> Camera {
     }
     let right = sight(yaw + std.f32.HALF_PI, 0.0)
     let front = sight(yaw, incline)
-    Camera { eye: p, right, up: front.cross(right), front, yaw, pitch: incline, base: m.arena.theme.to_u64() * 32768 }
+    Camera { eye: p, right, up: front.cross(right), front, yaw, pitch: incline, base: m.arena.theme.to_u64() * BANK }
 }
 
 @derive(Copy)
@@ -106,15 +109,22 @@ priv fn span(mut r: Raster, y: u64, a: Vertex, b: Vertex, tex: u64, shade: bool)
     let z = a.z + dz * offset
     let u = a.u + du * offset
     let v = a.v + dv * offset
-    let special = tex % 32768 >= 6 * 4096
+    let mat = (tex % BANK) / 4096
+    let special = mat >= 6
+    let flow = if mat == 11 { -(r.tick / 2) } else if mat == 10 { r.tick / 14 } else { 0 }
+    let cycle: [u8; 4] = [6, 14, 3, 1]
     for x in from..to {
         let i = y * WIDTH + x
         if z > r.zbuf[i] {
             let inv = 1.0f32 / z
             let col = ((u * inv).floor().to_i32() & 63).to_u64()
-            let row = ((v * inv).floor().to_i32() & 63).to_u64()
+            let row = (((v * inv).floor().to_i32() + flow) & 63).to_u64()
             let pixel = r.art[tex + row * 64 + col]
             if pixel < 16 {
+                if mat == 8 && pixel > 0 {
+                    let step: i32 = if pixel == 1 { 3 } else if pixel == 3 { 2 } else if pixel == 14 { 1 } else { 0 }
+                    pixel = cycle[((step + r.tick / 11) & 3).to_u64()]
+                }
                 let stipple = (x + y) % 2 == 0
                 let dim = (shade && pixel != 3 && pixel != 7 && pixel != 10 && pixel != 13)
                     || (stipple && z < 0.048)
@@ -193,9 +203,10 @@ priv fn draw_block(mut r: Raster, c: Camera, b: Block) {
     let dz = math.Vec3.Z.scale(delta.z)
     let down = math.Vec3.NEG_Y.scale(delta.y)
     let unit: f32 = if b.face == 0 { 14.0 } else { 12.0 }
-    let tall: f32 = if b.face == 3 || b.face == 2 { 64.0 } else { delta.y * 13.0 }
-    let x_len = if delta.x >= 2.0 && delta.x <= 5.2 { 64.0f32 } else { delta.x * unit }
-    let z_len = if delta.z >= 2.0 && delta.z <= 5.2 { 64.0f32 } else { delta.z * unit }
+    let panel = b.face == 9 || b.face == 11 || (b.face == 5 && c.base >= 3 * BANK)
+    let tall: f32 = if panel || b.face == 3 || b.face == 2 { 64.0 } else { delta.y * 13.0 }
+    let x_len = if panel || (delta.x >= 2.0 && delta.x <= 5.2) { 64.0f32 } else { delta.x * unit }
+    let z_len = if panel || (delta.z >= 2.0 && delta.z <= 5.2) { 64.0f32 } else { delta.z * unit }
     if c.eye.y > b.hi.y {
         face(mut r, c, math.Vec3.new(b.lo.x, b.hi.y, b.lo.z), dx, dz, delta.x * unit, delta.z * unit, b.top, false)
     } else if c.eye.y < b.lo.y {
@@ -235,5 +246,12 @@ priv fn sky(mut r: Raster, cam: Camera, theme: u32) {
 priv fn world(mut r: Raster, cam: Camera, a: Arena) {
     sky(mut r, cam, a.theme)
     for b in a.blocks { draw_block(mut r, cam, b) }
-    for pad in a.pads { ground_mark(mut r, cam, pad.p, 2.9, 6) }
+    for pad in a.pads {
+        if cam.eye.y < pad.p.y { continue }
+        // The chevrons point along the actual horizontal launch vector.
+        let dir = math.Vec3.new(pad.kick.x, 0.0, pad.kick.z).normalize_or_zero().scale(2.9)
+        let across = math.Vec3.Y.cross(dir)
+        let p = pad.p.add(math.Vec3.Y.scale(0.017)).add(dir.sub(across).scale(0.5))
+        face(mut r, cam, p, across, dir.scale(-1.0), 64.0, 64.0, 6, false)
+    }
 }

@@ -72,6 +72,16 @@ priv fn tracer(mut r: Raster, cam: Camera, t: Trail) {
 }
 
 priv fn actors(mut r: Raster, c: Camera, m: Match, who: u64) {
+    for gate in m.arena.gates {
+        let along = c.right.scale(2.85)
+        let origin = gate.p.add(math.Vec3.Y.scale(3.12)).sub(along.scale(0.5))
+        face(mut r, c, origin, along, math.Vec3.NEG_Y.scale(3.09), 64.0, 64.0, 8, false)
+    }
+    for k in 0..m.arena.torches.len() {
+        let at = m.arena.torches[k].add(math.Vec3.Y.scale(0.68))
+        let flicker = ((m.ticks.to_u64() / 9 + k * 3) % 4) * 512
+        sprite(mut r, c, at, 0.86, 1.52, FLAMES + flicker, 16, 32, 0, k % 2 == 0)
+    }
     if m.mode != INSTA {
         let bob = (m.ticks.to_f32() * 0.035).sin() * 0.11
         for d in m.arena.drops {

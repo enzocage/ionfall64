@@ -4,7 +4,10 @@ import {Art,ramp,random} from './pixels.mjs';
 const scheme = [
   {dark:11, mid:12, cold:6, rim:14, neon:3, shadow:2, paint:8, lamp:7},
   {dark:6, mid:14, cold:11, rim:15, neon:13, shadow:6, paint:14, lamp:3},
-  {dark:11, mid:12, cold:9, rim:8, neon:7, shadow:2, paint:10, lamp:7}
+  {dark:11, mid:12, cold:9, rim:8, neon:7, shadow:2, paint:10, lamp:7},
+  {dark:11, mid:12, cold:9, rim:8, neon:7, shadow:2, paint:10, lamp:7},
+  {dark:11, mid:15, cold:6, rim:14, neon:3, shadow:4, paint:14, lamp:1},
+  {dark:11, mid:12, cold:9, rim:8, neon:10, shadow:2, paint:8, lamp:7}
 ];
 export function tiles(theme) {
   const rnd=random(theme+117);

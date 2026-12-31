@@ -3,11 +3,11 @@ namespace ionfall64
 test "projection and occlusion work on each level" {
     let art = Vec.filled<u8>(DATA_SIZE, 6)
     let r = raster(art)
-    for k in 0..3u32 {
+    for k in 0..ARENAS {
         let m = new_match(k, 0, 0, 2, 10, 64)
         let cam = view_of(m)
         world(mut r, cam, m.arena)
-        assert r.zbuf[88 * WIDTH + 80] > 0.02
+        if !m.arena.open { assert r.zbuf[88 * WIDTH + 80] > 0.02 }
         assert r.zbuf[88 * WIDTH + 80] < 0.4
         assert r.zbuf[175 * WIDTH + 80] > 0.25
     }

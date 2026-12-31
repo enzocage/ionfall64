@@ -13,7 +13,7 @@ function script(i) {
 }
 const time=performance.now();
 let frames=0,ticks=0;
-for(let map=0;map<3;map++)for(let mode=0;mode<4;mode++) {
+for(let map=0;map<6;map++)for(let mode=0;mode<4;mode++) {
   const skill=(map+mode)%3;
   const params=[map,mode,skill,5,mode===1?99:5,0xf00dcafe+map*3+mode];
   game.start(...params);
@@ -32,7 +32,7 @@ for(let map=0;map<3;map++)for(let mode=0;mode<4;mode++) {
       const s=game.stats();
       assert.equal(s[0],i+1);
       assert.ok(s[8]>=0 && s[8]<=125 && s[9]>=0 && s[9]<=125);
-      assert.ok(s[13]>=0 && s[13]<2400 && Math.max(Math.abs(s[12]),Math.abs(s[14]))<1900);
+      assert.ok(s[13]>=(map===4?-1000:map===5?-35:0) && s[13]<2400 && Math.max(Math.abs(s[12]),Math.abs(s[14]))<(map===4?2250:1900));
       if(mode===2)assert.equal(s[10],3);
       const screen=game.draw((i>>>4)%4);
       assert.equal(screen.byteLength,10000);

@@ -1,11 +1,11 @@
-const MAPS=['SONNENWERK','RELAIS','GLUTKERN'];
+const MAPS=['SONNENWERK','RELAIS','GLUTKERN','NACHTDOM','IONENRISS','SCHMELZE'];
 const MODES=['DEATHMATCH','DUELL','INSTAGIB','2 SPIELER'];
 const NAMES=['DU','ROST','VIPER','NOVA','FROST','FUNKE'];
 const LIMITS=[5,10,15,20];
 const VOICE_NAMES=['AUS','KLASSIK','TIEF','HELL'];
 const DEFAULTS={voice:1,map:0,mode:0,skill:1,bots:3,limit:1,crt:1,muted:0,music:5,effects:8,
   sense:5,boot:0,logo:0,invert:0,assist:0};
-const MAX={voice:3,map:2,mode:3,skill:2,bots:5,limit:3,crt:1,muted:1,music:10,effects:10,
+const MAX={voice:3,map:5,mode:3,skill:2,bots:5,limit:3,crt:1,muted:1,music:10,effects:10,
   sense:10,boot:2,logo:1,invert:1,assist:1};
 function preferences(){
   const cfg={...DEFAULTS};
