@@ -1,6 +1,9 @@
 ; IONFALL cartridge payload. C64 BASIC line 10 SYS2061.
 ; Assemble with 64tass -a -B. The two screen/character pairs came from
 ; the supplied Sunriders demo. Only the game copy is replaced below.
+.weak
+native = 0
+.endweak
 .enc "screen"
 * = $0801
         .word next
@@ -16,6 +19,10 @@ entry   sei
         lda #$7f
         sta $dc0d
         sta $dd0d
+.if native
+        jsr native_start
+.endif
+intro_init
         lda #0
         sta $d020
         sta $d021
@@ -147,6 +154,9 @@ posspr  lda locations,x
         sta elapsed
         sta high
 intro   jsr top
+.if native
+        jsr tune
+.endif
         lda #14
         sta $d022
         lda #6
@@ -264,7 +274,11 @@ notyet  lda $02a0
 
 ; Bank 1, bitmap at $6000, screen at $4400. Host DMA is allowed only at
 ; frame boundaries. D016 splits the multicolor view from the hires HUD.
-video   lda #0
+video
+.if native
+        jmp portrait
+.else
+        lda #0
         sta $d011
         sta $d015
         sta $d01d
@@ -327,6 +341,7 @@ late    dey
         sta $d016
         jmp vloop
 
+.endif
 top     bit $d011
         bpl top
 raster  bit $d011
@@ -347,10 +362,17 @@ locations .byte 24,0,72,0,120,0,168,0,216,0,8,0,56,0,104,0
 table1  .byte 5,5,5,5,5,5,5,5,11,11,11,11,11,11,11,11,2,2,2,2,2,2,2,2,6,6,6,6,6,6,6,6,9,9,9,9,9,9,9,9
 table2  .byte 1,15,8,9,0,9,8,15,1,15,14,6,0,6,14,15,1,15,10,2,0,2,10,15,1,15,12,11,0,11,12,15,1,15,13,5,0,5,13,15
 gamename .text "               ionfall 64               "
+.if native
+subtitle .text "        null orbit * pal sid mix        "
+press    .text "          space fuers titelbild         "
+words    .text "ionfall 64    *    sunriders gruessen alle c64 fans !    musik  *  null orbit    ein sid. drei stimmen.    drueck space fuer das titelbild und dann nochmal fuer das zweite intro !           "
+.else
 subtitle .text "       4 sid  *  8 gb  *  120 hz        "
 press    .text "          space fuer die arena          "
 words    .text "ionfall 64    *    sunriders gruessen alle c64 fans !    6510 an bord.    blood im turbo.    vier sids auf anschlag.    hol dir den kern und ab aufs sprungpad !                "
+.endif
 end
+.if !native
 cross
         .byte $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$18,$00,$00,$18,$00,$00
         .byte $18,$00,$00,$18,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$1e,$18
@@ -361,6 +383,7 @@ outline
         .byte $3c,$00,$00,$3c,$00,$00,$3c,$00,$00,$00,$00,$3f,$3c,$fc,$3f,$3c
         .byte $fc,$3f,$3c,$fc,$00,$00,$00,$00,$3c,$00,$00,$3c,$00,$00,$3c,$00
         .byte $00,$3c,$00,$00,$3c,$00,$00,$3c,$00,$00,$00,$00,$00,$00,$00,$00
+.endif
 * = $1000
 .binary "../assets/sr1.screen"
 * = $1400
@@ -369,3 +392,6 @@ outline
 .binary "../assets/sr1.charset"
 * = $2000
 .binary "../assets/sr2.charset"
+.if native
+.include "classic.asm"
+.endif

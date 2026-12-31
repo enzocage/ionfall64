@@ -22,15 +22,25 @@ build/atlas.bin build/cover.bin &: tools/art.mjs tools/cover.mjs tools/pixels.mj
 	node tools/art.mjs
 build/driver.bin: hardware/driver.asm | build
 	64tass -a -B -b -o $@ $<
-check: build/c64.wasm build/boot.rom build/ionfall.prg build/chargen.bin build/game.wasm build/atlas.bin build/sid.wasm build/driver.bin
+check: classic build/c64.wasm build/boot.rom build/ionfall.prg build/chargen.bin build/game.wasm build/atlas.bin build/sid.wasm build/driver.bin
 	blood check
 	blood lint
 	blood test
 	node tests/hardware.mjs
 	node tests/game.mjs
 	node tests/pad.mjs
+	node tests/classic.mjs
 	node tests/sound.mjs
 dist/index.html: $(wildcard web/*) hardware/vendor/LICENSE tools/build.mjs build/game.wasm build/c64.wasm build/sid.wasm build/boot.rom build/ionfall.prg build/driver.bin build/atlas.bin build/cover.bin build/chargen.bin | dist
 	node tools/build.mjs
 serve: all
 	python3 -m http.server 3000 --bind 0.0.0.0 --directory dist
+
+.PHONY: classic
+classic: dist/ionfall64.d64
+build/classic.koala build/classic.rows build/classic.tables &: tools/classic.mjs web/menu.js web/engine.js build/game.wasm build/cover.bin build/atlas.bin
+	node tools/classic.mjs
+dist/ionfall64.prg: hardware/ionfall.asm hardware/classic.asm $(wildcard assets/sr*) build/classic.koala build/classic.rows build/classic.tables | dist
+	64tass -a -B -D native=1 -o $@ hardware/ionfall.asm
+dist/ionfall64.d64: tools/disk.py dist/ionfall64.prg
+	python3 tools/disk.py

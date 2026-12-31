@@ -28,6 +28,7 @@ int OUT(stride)(void) { return M6569_FRAMEBUFFER_WIDTH; }
 int OUT(counter)(void) { return sys.cpu.PC; }
 uint32_t OUT(ticks)(void) { return cycles; }
 uint32_t OUT(reads)(void) { return bus_reads; }
+uint32_t OUT(frequency)(int i) { return sys.sid.voice[i % 3].freq; }
 uint32_t OUT(raster)(void) { return sys.vic.rs.v_count; }
 
 void OUT(reset)(int quick, int variant) {
