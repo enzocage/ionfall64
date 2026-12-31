@@ -136,7 +136,11 @@ priv fn hud(mut r: Raster, m: Match, flags: i32) {
         caption(mut r, 90, "RESPAWN ${(f.dead + 119) / 120}", 1)
         return
     }
-    if m.notice_age > 0 {
+    if f.warp > 48 {
+        caption(mut r, 12, "TELEPORT", 3)
+    } else if f.burn > 0 && f.p.y < -0.2 && !m.arena.open {
+        caption(mut r, 12, "LAVA!", 7)
+    } else if m.notice_age > 0 {
         if m.notice == 7 {
             caption(mut r, 12, "${name_of(m.killed)} ERLEGT", 7)
         } else {

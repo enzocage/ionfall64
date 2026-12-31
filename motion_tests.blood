@@ -1,7 +1,7 @@
 namespace ionfall64
 
 test "starting points are reachable and have headroom" {
-    for k in 0..3u32 {
+    for k in 0..ARENAS {
         let a = level(k)
         for spawn in a.starts {
             assert can_stand(a, spawn.p)
@@ -27,7 +27,7 @@ test "walk underneath or climb on top of bridge" {
 }
 
 test "launch pads lift the fighter to the upper deck" {
-    for i in 0..3u32 {
+    for i in 0..ARENAS {
         let a = level(i)
         for pad in a.pads {
             let f = Fighter { p: pad.p }
@@ -36,7 +36,7 @@ test "launch pads lift the fighter to the upper deck" {
             assert f.v.y > 10.0
             for _ in 0..110u64 { let _ = walk(mut f, a, math.Vec3.ZERO, false, 9.0) }
             assert f.ground
-            assert f.p.y > 3.59
+            assert f.p.y >= pad.p.y + 3.59
         }
     }
 }
@@ -50,4 +50,46 @@ test "shot traces stop at walls but pass under catwalks" {
     assert wall_hit(a, o, math.Vec3.NEG_Y) == 1.4
     assert wall_hit(a, o, math.Vec3.Y) == NOTHING
     assert body_hit(Fighter {}, o, math.Vec3.Z) < 10.0
+}
+
+test "gate exits have floors, enough space and no immediate loop" {
+    for k in 0..ARENAS {
+        let a = level(k)
+        for g in a.gates {
+            assert can_stand(a, g.p) && can_stand(a, g.dest)
+            assert floor_at(a, g.p) == g.p.y && floor_at(a, g.dest) == g.dest.y
+            for other in a.gates {
+                assert other.p.distance(g.dest) > 2.0
+            }
+        }
+        for pad in a.pads {
+            assert can_stand(a, pad.p) && floor_at(a, pad.p) == pad.p.y
+        }
+    }
+}
+
+test "teleport, lava timer, void and knockback points" {
+    let m = new_match(3, 0, 0, 1, 5, 65)
+    let q = m.arena.gates[0]
+    m.fighters[0].p = q.p
+    surface(mut m, 0)
+    assert m.fighters[0].p == q.dest && m.fighters[0].warp > 0
+    assert m.fighters[0].yaw == q.heading
+    m = new_match(5, 0, 0, 1, 5, 65)
+    m.fighters[0].safety = 0
+    m.fighters[0].p = math.Vec3.new(5.4, -0.34, 0.0)
+    surface(mut m, 0)
+    let hp = m.fighters[0].life
+    assert hp < 100
+    surface(mut m, 0)
+    assert hp == m.fighters[0].life
+    m = new_match(4, 0, 0, 1, 5, 65)
+    m.fighters[0].p.y = -7.0
+    surface(mut m, 0)
+    assert m.fighters[0].dead > 0 && m.fighters[0].frags == -1
+    m.fighters[1].p.y = -7.0
+    m.fighters[1].pushed = 70
+    m.fighters[1].attacker = 0
+    surface(mut m, 1)
+    assert m.fighters[1].dead > 0 && m.fighters[0].frags == 0
 }

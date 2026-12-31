@@ -19,6 +19,11 @@ priv struct Fighter {
     hit: i32 = 0
     power: i32 = 0
     safety: i32 = 0
+    warp: i32 = 0
+    burn: i32 = 0
+    launch: i32 = 0
+    pushed: i32 = 0
+    attacker: u64 = 0
     dead: i32 = 0
     killer: u64 = 0
     walk_to: math.Vec3 = math.Vec3.ZERO
@@ -152,7 +157,7 @@ priv fn slide(mut f: Fighter, a: Arena, x_axis: bool) {
         }
     }
     // Outer walls still contain very high rocket jumps.
-    let bound = a.blocks[0].hi.x - RADIUS
+    let bound = if a.open { 22.0f32 } else { a.blocks[0].hi.x - RADIUS }
     next.x = next.x.clamp(-bound, bound)
     next.z = next.z.clamp(-bound, bound)
     f.p = next
@@ -210,6 +215,7 @@ priv fn walk(mut f: Fighter, a: Arena, wish: math.Vec3, jump: bool, speed: f32) 
         for pad in a.pads {
             if f.p.distance_sq(pad.p) < 1.36 {
                 f.v = pad.kick
+                f.launch = 98
                 f.ground = false
                 event = 9
             }

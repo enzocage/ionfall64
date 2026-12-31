@@ -180,7 +180,8 @@ priv fn ai(mut m: Match, who: u64) {
     let d = f.walk_to.sub(f.p)
     let flat = math.Vec3.new(d.x, 0.0, d.z)
     let jump = f.ground && (d.y > 0.5 || m.rng.unit_f32() < 0.0016)
-    let event = walk(mut f, m.arena, flat.normalize_or_zero(), jump, 4.3 + m.skill.to_f32() * 1.25)
+    let wish = if f.launch > 0 { math.Vec3.ZERO } else { flat.normalize_or_zero() }
+    let event = walk(mut f, m.arena, wish, jump, 4.3 + m.skill.to_f32() * 1.25)
     if event == 9 { sound(mut m, event, f.p, 0.78) }
     let shooting = f.target != who && f.focus == 0 && f.delay == 0 && f.think >= 0
         && m.fighters[f.target].dead == 0 && (m.ticks > 90 || m.fighters[0].safety == 0)
@@ -215,7 +216,8 @@ priv fn tick(mut m: Match, cmd: Controls) {
             let other = m.partner
             human(mut m, i, other)
         } else { ai(mut m, i) }
-        collect(mut m, i)
+        surface(mut m, i)
+        if m.fighters[i].dead == 0 { collect(mut m, i) }
     }
     fly(mut m)
     if m.ticks >= 36000 && m.winner < 0 {

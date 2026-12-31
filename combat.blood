@@ -162,6 +162,10 @@ priv fn damage(mut m: Match, victim: u64, owner: u64, points: i32, push: math.Ve
     m.fighters[victim].life -= dmg - absorb
     m.fighters[victim].v = m.fighters[victim].v.add(push)
     m.fighters[victim].hurt = 32
+    if owner != victim {
+        m.fighters[victim].pushed = 300
+        m.fighters[victim].attacker = owner
+    }
     if victim == 0 {
         let offset = m.fighters[owner].p.sub(m.fighters[0].p)
         m.hit_angle = offset.x.atan2(offset.z) - m.fighters[0].yaw

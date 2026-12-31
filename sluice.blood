@@ -1,0 +1,51 @@
+namespace ionfall64
+
+// Schmelze. A hot channel threads two turbine rooms and a furnace pit.
+// The raised spine is exposed. Lower maintenance corridors provide cover.
+priv fn sluice(mut a: Arena) {
+    block(mut a, 0.0, 0.0, 37.0, 37.0, -3.0, -0.34, 1, 10)
+    block(mut a, 0.0, 0.0, 7.4, 9.2, -1.0, 0.0, 3, 0)
+    block(mut a, 0.0, 0.0, 4.0, 25.4, 2.99, 3.6, 3, 4)
+    for s in [-1.0f32, 1.0f32] {
+        block(mut a, 19.5 * s, 0.0, 2.0, 41.0, -2.0, 10.4, 1, 3)
+        block(mut a, 0.0, s * 19.5, 37.0, 2.0, -2.0, 9.0, 1, 3)
+        block(mut a, 0.0, s * 13.55, 37.0, 9.9, -1.0, 0.0, 3, 0)
+        block(mut a, 13.6 * s, 0.0, 9.8, 17.4, -1.0, 0.0, 3, 0)
+        block(mut a, 0.0, s * 6.3, 2.65, 5.0, -0.9, 0.0, 3, 4)
+        block(mut a, s * 6.2, s * 2.7, 5.82, 2.5, -0.8, 0.0, 3, 4)
+        block(mut a, -s * 11.25, s * 5.16, 4.9, 2.85, 0.0, 5.8, 5, 3)
+        block(mut a, -s * 12.85, s * 5.16, 11.3, 2.85, 5.8, 7.21, 1, 4)
+        block(mut a, 0.0, 17.9 * s, 7.6, 1.3, 0.0, 9.6, 9, 3)
+        block(mut a, 18.18 * s, 0.0, 0.92, 3.5, -0.45, 9.6, 11, 3)
+        block(mut a, 15.61 * s, 0.0, 3.26, 4.5, 6.4, 7.6, 3, 4)
+        block(mut a, -s * 12.5, -s * 12.35, 3.2, 3.4, 0.0, 4.61, 2, 3)
+        for t in [-1.0f32, 1.0f32] {
+            block(mut a, t * 5.86, s * 6.72, 2.98, 3.7, -1.0, 2.7, 3, 0)
+            block(mut a, t * 5.86, s * 6.72, 2.55, 3.1, 2.7, 8.31, 2, 3)
+            block(mut a, t * 5.86, s * 6.72, 3.07, 3.7, 8.31, 9.0, 3, 0)
+            block(mut a, t * 5.41, s * 17.83, 2.12, 2.74, 0.0, 11.43, 2, 1)
+            flame(mut a, t * 4.36, 2.1, s * 5.3)
+            item(mut a, t * 9.6, 0.0, s * 15.9, if s == t { MED } else { ARMOR })
+        }
+        block(mut a, 0.0, s * 11.52, 8.0, 4.23, 2.95, 3.6, 3, 4)
+        stairs(mut a, s * 14.0, s * 11.52, -s, 0.0, 3.4)
+        block(mut a, s * 4.6, s * 0.52, 5.3, 3.68, 2.99, 3.6, 3, 4)
+        springboard(mut a, s * 11.18, s * 0.5, -7.3 * s, 0.0)
+        gate(mut a, s * 15.62, -s * 15.58, s * 2.07, 3.6, s * 11.2, if s < 0.0 { 0.2 } else { 3.34 })
+        item(mut a, 0.0, 3.6, s * 11.3, if s > 0.0 { ROCKET } else { MED })
+        item(mut a, s * 3.5, 0.0, 14.4 * s, SHARDS)
+        item(mut a, s * 15.8, 0.0, 0.0, LANCE)
+        item(mut a, -s * 2.4, 0.0, -s * 1.65, MED)
+        item(mut a, s * 6.0, 3.6, s * 0.6, ARMOR)
+    }
+    item(mut a, 0.0, 3.6, 0.0, BOOST)
+    item(mut a, 0.0, 0.0, 0.0, ROCKET)
+    start_at(mut a, -3.0, 0.0, -15.48, 0.31)
+    start_at(mut a, 3.0, 0.0, 15.48, 3.45)
+    start_at(mut a, 15.56, 0.0, 5.9, 3.73)
+    start_at(mut a, -15.56, 0.0, -5.9, 0.59)
+    start_at(mut a, -1.45, 3.6, -10.84, 0.22)
+    start_at(mut a, 1.45, 3.6, 10.84, 3.36)
+    start_at(mut a, -14.3, 0.0, 14.6, 1.21)
+    start_at(mut a, 14.3, 0.0, -14.6, -1.93)
+}

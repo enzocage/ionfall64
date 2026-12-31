@@ -1,0 +1,47 @@
+namespace ionfall64
+
+// Ionenriss. Three connected upper decks form a broken S in space. Four
+// launch vectors intersect above a power core. The outer loop is at y=0.
+priv fn drift(mut a: Arena) {
+    a.open = true
+    block(mut a, 0.0, 0.0, 8.6, 8.6, 2.45, 3.6, 3, 0)
+    for s in [-1.0f32, 1.0f32] {
+        let home = s * 13.45
+        block(mut a, 0.0, home, 18.0, 9.5, -1.42, 0.0, 1, 0)
+        block(mut a, 0.0, home, 15.0, 7.7, -2.63, -1.42, 3, 0)
+        block(mut a, 0.0, s * 6.8, 3.45, 4.25, -0.75, 0.0, 3, 4)
+        block(mut a, s * 13.0, 0.0, 7.7, 18.0, -1.57, 0.0, 1, 0)
+        block(mut a, s * 13.0, 0.0, 5.3, 16.0, -2.74, -1.57, 3, 0)
+        block(mut a, s * 14.45, s * 5.2, 4.8, 6.55, 2.73, 3.6, 3, 4)
+        block(mut a, s * 8.19, s * 3.27, 8.28, 2.65, 2.93, 3.6, 3, 4)
+        block(mut a, s * 16.59, s * 4.6, 1.15, 5.6, 0.0, 6.75, 5, 3)
+        block(mut a, s * 15.99, -s * 5.68, 1.58, 2.3, 0.0, 4.4, 2, 3)
+        for t in [-1.0f32, 1.0f32] {
+            block(mut a, s * 11.6, t * 11.0, 5.7, 3.5, -0.63, 0.0, 3, 4)
+            block(mut a, s * 12.69, t * 9.15, 3.38, 1.7, -0.63, 0.0, 3, 4)
+            block(mut a, s * 5.3, t * 10.1, 1.37, 2.25, 0.0, 4.32, 2, 3)
+            block(mut a, s * 5.3, t * 10.1, 1.72, 2.58, 4.32, 4.78, 3, 4)
+            block(mut a, s * 3.46, t * 3.53, 1.11, 1.12, 3.6, 4.36, 3, 4)
+            item(mut a, s * 12.8, 0.0, t * 6.42, if t == s { ARMOR } else { SHARDS })
+        }
+        // Tall aft engines help identify which side of the loop is home.
+        block(mut a, 3.7 * s, s * 17.76, 2.5, 1.25, 0.0, 7.2, 2, 3)
+        block(mut a, 0.0, s * 18.08, 12.6, 0.53, 0.0, 0.59, 3, 4)
+        springboard(mut a, 0.0, s * 9.15, 0.0, -10.1 * s)
+        springboard(mut a, s * 10.9, 0.0, -11.75 * s, 0.0)
+        gate(mut a, -s * 7.15, s * 15.52, s * 13.77, 3.6, s * 6.31, -s * 2.23)
+        item(mut a, 13.81 * s, 3.6, s * 3.27, LANCE)
+        item(mut a, 3.72 * s, 0.0, s * 13.7, ROCKET)
+        item(mut a, -4.37 * s, 0.0, s * 13.0, MED)
+        item(mut a, 3.13 * s, 3.6, 0.0, MED)
+    }
+    item(mut a, 0.0, 3.6, 0.0, BOOST)
+    start_at(mut a, 0.0, 0.0, -16.42, 0.0)
+    start_at(mut a, 0.0, 0.0, 16.42, 3.14)
+    start_at(mut a, 12.8, 0.0, -4.67, -1.25)
+    start_at(mut a, -12.8, 0.0, 4.67, 1.9)
+    start_at(mut a, 11.16, 0.0, 10.3, -1.25)
+    start_at(mut a, -11.16, 0.0, -10.3, 1.9)
+    start_at(mut a, 13.3, 3.6, 7.3, -2.3)
+    start_at(mut a, -13.3, 3.6, -7.3, 0.84)
+}

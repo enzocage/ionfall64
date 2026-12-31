@@ -45,10 +45,12 @@ priv fn survey(a: Arena) -> Routes {
     for cell in 0..PLANE {
         let x = (cell % 41).to_f32() - 20.0
         let z = (cell / 41).to_f32() - 20.0
-        if x.abs() >= a.blocks[0].hi.x || z.abs() >= a.blocks[0].hi.z { continue }
+        let bound = if a.open { 19.0f32 } else { a.blocks[0].hi.x }
+        if x.abs() >= bound || z.abs() >= bound { continue }
         for b in a.blocks {
             let p = math.Vec3.new(x, b.hi.y, z)
-            if p.y > 3.61 || !over(p, b, 0.0) || !can_stand(a, p) { continue }
+            let high = p.y > 3.61 && !(a.theme == 3 && p.y == 7.2 && b.top == 0)
+            if high || b.top == 10 || !over(p, b, 0.0) || !can_stand(a, p) { continue }
             let idx = if grid[cell].valid { cell + PLANE } else { cell }
             grid[idx].p = p
             grid[idx].valid = true
@@ -58,6 +60,12 @@ priv fn survey(a: Arena) -> Routes {
     for i in 0..grid.len() {
         if !grid[i].valid { continue }
         let pos = grid[i].p
+        for portal in a.gates {
+            if pos.distance_sq(portal.p) <= 1.16 {
+                let j = nearest(grid, portal.dest)
+                link(mut grid[i], j)
+            }
+        }
         for pad in a.pads {
             if pos.distance_sq(pad.p) < 1.36 {
                 let to = pad.p.add(math.Vec3.new(pad.kick.x * 0.86, 3.6, pad.kick.z * 0.86))

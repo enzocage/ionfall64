@@ -1,0 +1,42 @@
+namespace ionfall64
+
+// A knock into the void counts for the last attacker. Simply stepping off
+// an edge costs a frag. Warp cooldown also drives the on-screen feedback.
+priv fn surface(mut m: Match, who: u64) {
+    m.fighters[who].warp = std.num.max(0, m.fighters[who].warp - 1)
+    m.fighters[who].burn = std.num.max(0, m.fighters[who].burn - 1)
+    m.fighters[who].pushed = std.num.max(0, m.fighters[who].pushed - 1)
+    m.fighters[who].launch = std.num.max(0, m.fighters[who].launch - 1)
+    let pos = m.fighters[who].p
+    let player = who == 0 || m.mode == SPLIT
+    let owner = if m.fighters[who].pushed > 0 { m.fighters[who].attacker } else { who }
+    if pos.y < -5.3 {
+        m.fighters[who].safety = 0
+        damage(mut m, who, owner, 2048, math.Vec3.ZERO)
+        if player { callout(mut m, 68) }
+        return
+    }
+    if m.arena.theme == 5 && m.fighters[who].burn == 0 && pos.y <= -0.28 {
+        m.fighters[who].burn = 36
+        damage(mut m, who, owner, if owner == who { 48 } else { 24 }, math.Vec3.ZERO)
+        sparks(mut m, pos, 8, 8, 4.2)
+    }
+    if m.fighters[who].warp > 0 || m.fighters[who].dead != 0 { return }
+    for i in 0..m.arena.gates.len() {
+        let q = m.arena.gates[i]
+        if pos.distance_sq(q.p) > 1.32 { continue }
+        m.fighters[who].p = q.dest
+        m.fighters[who].v = sight(q.heading, 0.0).scale(5.5)
+        m.fighters[who].yaw = q.heading
+        m.fighters[who].pitch = 0.0
+        m.fighters[who].warp = 94
+        m.fighters[who].ground = true
+        m.fighters[who].think = 0
+        m.fighters[who].launch = 0
+        sparks(mut m, pos, 14, 17, 4.8)
+        sparks(mut m, q.dest, 3, 21, 4.6)
+        sound(mut m, 13, q.dest, 0.98)
+        if player { callout(mut m, 69) }
+        return
+    }
+}

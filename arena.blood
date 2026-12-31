@@ -1,6 +1,7 @@
 namespace ionfall64
 
 // Coordinates in metres. +Y is up. +Z points into the arena at yaw zero.
+priv const ARENAS: u32 = 6
 priv const STEP: f32 = 1.0 / 120.0
 priv const RADIUS: f32 = 0.39
 priv const HEIGHT: f32 = 1.84
@@ -43,12 +44,22 @@ priv struct Start {
     yaw: f32
 }
 
+@derive(Copy)
+priv struct Gate {
+    p: math.Vec3
+    dest: math.Vec3
+    heading: f32
+}
+
 priv struct Arena {
     theme: u32
     blocks: Vec<Block>
     drops: Vec<Pickup>
     pads: Vec<Pad>
     starts: Vec<Start>
+    gates: Vec<Gate>
+    torches: Vec<math.Vec3>
+    open: bool = false
 }
 
 priv fn block(mut a: Arena, x: f32, z: f32, w: f32, d: f32, bottom: f32, top: f32, face: u64, lid: u64) {
@@ -197,7 +208,14 @@ priv fn caldera(mut a: Arena) {
 }
 
 priv fn level(theme: u32) -> Arena {
-    let a = Arena { theme, blocks: [], drops: [], pads: [], starts: [] }
-    if theme == 1 { relay(mut a) } else if theme == 2 { caldera(mut a) } else { foundry(mut a) }
+    let a = Arena { theme, blocks: [], drops: [], pads: [], starts: [], gates: [], torches: [] }
+    match theme {
+        1 => relay(mut a),
+        2 => caldera(mut a),
+        3 => cathedral(mut a),
+        4 => drift(mut a),
+        5 => sluice(mut a),
+        _ => foundry(mut a)
+    }
     a
 }
