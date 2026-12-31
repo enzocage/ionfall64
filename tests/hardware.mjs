@@ -80,3 +80,12 @@ probe.e.frame(0);
 assert.equal(probe.reu.read(0x1ffffff,255),0x87);
 assert.deepEqual([...probe.ram.slice(0x2c0,0x2c2)],[0x87,0x45]);
 console.log('6510 OK · sprite DMA / high and low 4 GiB on IO1 and IO2');
+
+for(const [a,b] of [[5,10],[16,8],[0,31],[17,25],[31,31],[0,0]]){
+  assert.equal(pc.begin(a,true,1,b,3),a);
+  assert.equal(pc.ram[0x2a7],b);
+  pc.dma(packet);pc.e.paint();
+  assert.ok(band(34,20).includes(1)&&band(122,20).includes(3));
+  assert.equal(band(176).filter(x=>x===7).length,0);
+}
+console.log('CIA-1 OK · simultaneous port 2 / port 1, two sprite pairs');

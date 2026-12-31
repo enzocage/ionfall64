@@ -86,7 +86,7 @@ static void clock_lines(int lines) {
 // Sample the real CIA before the VIC reaches the visible area. This lets
 // Blood finish its DMA in the upper border without an extra frame of lag.
 uint32_t OUT(input)(uint32_t joy) {
-    c64_joystick(&sys, 0, joy & 31);
+    c64_joystick(&sys, (joy >> 8) & 31, joy & 31);
     clock_lines(28);
     return sys.ram[0x2a6];
 }

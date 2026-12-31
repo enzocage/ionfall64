@@ -303,16 +303,20 @@ reticle lda cross,x
         bpl reticle
         lda #$20
         sta $47f8
+        sta $47fa
         lda #$21
         sta $47f9
+        sta $47fb
         lda #172
         sta $d000
         sta $d002
-        lda #128
-        sta $d001
-        sta $d003
+        sta $d004
+        sta $d006
+        sta $d005
+        sta $d007
         lda #0
         sta $d028
+        sta $d02a
         sta $d01c
         lda #3
         sta $02a1
@@ -324,11 +328,31 @@ sample  cmp $d012
         sta $d016
         inc $02a5
         jsr readjoy
+        lda $dc01
+        eor #$ff
+        and #$1f
+        sta $02a7
+        ; One two-layer sight per player. In a duel both sprites in
+        ; the second pair use the same patterns as the first pair.
+        ldy #0
+        ldx #128
+        lda $02a3
+        cmp #2
+        bne first
+        ldx #84
+        lda $02a8
+        beq first
+        sta $d029
+        ldy #12
+first   stx $d001
+        stx $d003
         lda $02a4
         beq hidden
         sta $d027
-        lda #3
-hidden  sta $d015
+        iny
+        iny
+        iny
+hidden  sty $d015
         lda $02a3
         beq vloop
         lda #226
