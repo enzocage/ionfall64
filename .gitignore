@@ -10,3 +10,8 @@ __pycache__/
 dist/
 build/
 test-results/
+# User-supplied game data stays on the machine that runs the conversion.
+*.pk3
+*.bsp
+*.zip
+*.ion

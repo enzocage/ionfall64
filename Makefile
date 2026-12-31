@@ -34,6 +34,7 @@ check: classic build/sam.bin build/c64.wasm build/boot.rom build/ionfall.prg bui
 	node tests/classic.mjs
 	node tests/sound.mjs
 	node tests/psid.mjs
+	node tests/archive.mjs
 	node tests/voice.mjs
 dist/index.html: build/sam.bin $(wildcard web/*) hardware/vendor/LICENSE tools/build.mjs build/game.wasm build/c64.wasm build/sid.wasm build/boot.rom build/ionfall.prg build/driver.bin build/atlas.bin build/cover.bin build/chargen.bin | dist
 	node tools/build.mjs
