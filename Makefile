@@ -63,3 +63,8 @@ personal: all classic
 	node tools/maps.mjs "$(ARCHIVE)"
 	mkdir -p dist/private
 	node tools/build.mjs --private
+
+.PHONY: test-personal
+test-personal: personal
+	node tests/cartridge.mjs
+	python3 tests/personal.py "$(ARCHIVE)"
