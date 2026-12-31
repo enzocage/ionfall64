@@ -35,7 +35,7 @@ void OUT(init)(int rate) {
 
 static inline float soft(float x) { return x / (1.0f + __builtin_fabsf(x)); }
 
-void OUT(render)(int n, float music, float effects) {
+void OUT(render)(int n, float music, float aux_left, float aux_right) {
     if (n <= 0 || n > BUFFER) return;
     for (int k=0; k<n;) {
         pins = m6502_tick(&cpu,pins);
@@ -67,7 +67,7 @@ void OUT(render)(int n, float music, float effects) {
             value[i] = s - dc[i];
             const float m = __builtin_fabsf(value[i]);
             if (m > measured[i]) measured[i] = m;
-            const float target = i < 2 ? music : effects;
+            const float target = i < 2 ? music : (i == 2 ? aux_left : aux_right);
             amplitude[i] += (target - amplitude[i]) * 0.004f;
             value[i] *= amplitude[i];
             envelope[i] *= 0.99966f;

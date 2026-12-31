@@ -16,6 +16,7 @@ class SidRack {
     this.frame=0; this.remain=0; this.interval=rate/200;
     this.music=.48;
     this.fx=.78;
+    this.aux=[0,0];
     this.flip=0;
     this.song=null;
     this.probe=false;
@@ -51,7 +52,7 @@ class SidRack {
     }
   }
   trigger(id,pan,gain) {
-    if(!id || gain<.06)return;
+    if(!id || gain<.06 || this.fx===0)return;
     const important=[5,9,10,11,12,15,18,19,20,21].includes(id);
     const dual=important && Math.abs(pan)<.5 && gain>.58;
     let preferred=pan<-.09?0:pan>.09?1:this.flip;
@@ -72,6 +73,7 @@ class SidRack {
 
     for(let i=0;i<2;i++){
       const slot=this.slots[i];
+      this.aux[i]=slot.age<=200?this.fx:this.music;
       if(slot.age<=200) {
         this.b.ion_effect(slot.id,slot.age,slot.gain,this.ptr+64+32*i,32);
         slot.age++;
@@ -79,9 +81,6 @@ class SidRack {
         this.block.fill(0,64+32*i,96+32*i);
       } else {
         this.b.ion_pad(this.frame,i,this.ptr+64+32*i,32);
-        const j=64+32*i+24;
-        const level=this.fx>0 ? Math.min(1,this.music/this.fx) : 0;
-        this.block[j]=16+Math.round((this.block[j]&15)*level);
       }
     }
     this.frame=(this.frame+1)%12288;
@@ -104,7 +103,7 @@ class SidRack {
         this.remain+=this.interval;
       }
       const n=Math.min(left.length-pos,Math.floor(this.remain),2048);
-      this.s.render(n,this.music,this.fx);
+      this.s.render(n,this.music,this.aux[0],this.aux[1]);
       for(let i=0;i<n;i++) {
         left[pos+i]=this.left[i];
         right[pos+i]=this.right[i];

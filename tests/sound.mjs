@@ -43,3 +43,12 @@ for(let fx=1;fx<=22;fx++){
   assert.ok(ll>rr*8 && ll>.1,'missing or unpanned effect '+fx);
 }
 console.log('22 effects passed');
+
+const musicOnly=make();
+musicOnly.message({mix:[.5,0],sounds:[8,.9,1]});
+for(let i=0;i<rate*2;i+=128)musicOnly.fill(left,right);
+assert.ok(musicOnly.s.meter(2)>.001 && musicOnly.s.meter(3)>.001);
+musicOnly.message({mix:[0,0]});
+for(let i=0;i<rate;i+=128)musicOnly.fill(left,right);
+assert.ok(left.every(v=>Math.abs(v)<.00001)&&right.every(v=>Math.abs(v)<.00001));
+console.log('Separate music and effects faders OK');
