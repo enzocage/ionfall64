@@ -28,3 +28,7 @@ check: build/c64.wasm build/boot.rom build/ionfall.prg build/chargen.bin build/g
 	blood test
 	node tests/hardware.mjs
 	node tests/sound.mjs
+dist/index.html: $(wildcard web/*) tools/build.mjs build/game.wasm build/c64.wasm build/sid.wasm build/boot.rom build/ionfall.prg build/driver.bin build/atlas.bin build/cover.bin build/chargen.bin | dist
+	node tools/build.mjs
+serve: all
+	python3 -m http.server 3000 --bind 0.0.0.0 --directory dist

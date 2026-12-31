@@ -1,0 +1,12 @@
+import {readFileSync as file,writeFileSync as write} from 'node:fs';
+const files={};
+for(const name of ['game.wasm','c64.wasm','sid.wasm','driver.bin','boot.rom','chargen.bin','ionfall.prg','atlas.bin','cover.bin']){
+  files[name]=file('build/'+name).toString('base64');
+}
+const scripts=names=>names.split(' ').map(n=>file('web/'+n+'.js','utf8')).join('\n');
+const worklet=scripts('mixer worklet');
+const body=scripts('ram hardware engine mixer audio menu console controls main');
+const js="(function(){'use strict';\nconst FILES="+JSON.stringify(files)+";\nconst WORKLET="+JSON.stringify(worklet)+";\n"+body+"\n})();";
+const html=file('web/template.html','utf8').replace('/*STYLE*/',()=>file('web/monitor.css','utf8')).replace('/*SCRIPTS*/',()=>js);
+write('dist/index.html',html);
+console.log('dist/index.html',Buffer.byteLength(html),'bytes, self-contained');

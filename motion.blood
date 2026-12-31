@@ -39,6 +39,7 @@ priv struct Controls {
     jump: bool = false
     fire: bool = false
     weapon: i32 = 0
+    assist: bool = false
 }
 
 priv fn sight(yaw: f32, pitch: f32) -> math.Vec3 {

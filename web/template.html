@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e0d12">
+<meta name="description" content="Ionfall 64 – ein Arena-Shooter in Blood auf einem emulierten Commodore 64 mit vier SID-Chips.">
+<title>IONFALL 64 · C64 Arena</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%23181922'/%3E%3Cpath fill='%2375cec8' d='M9 5h17l-2 5h-5l-3 12h5l-2 5H3l2-5h5l3-12H7z'/%3E%3C/svg%3E">
+<style>/*STYLE*/</style>
+</head>
+<body>
+<div id="room" aria-hidden="true"><div class="table"></div></div>
+<main id="monitor" aria-label="Commodore 64">
+  <div class="base"></div>
+  <div id="housing">
+    <div class="seam"></div>
+    <div class="inset">
+      <div id="glass">
+        <canvas id="screen" width="320" height="200" tabindex="0" role="application" aria-label="Ionfall 64. Mit Pfeiltasten und Eingabe bedienen, F1 zeigt die Steuerung." aria-describedby="hint"></canvas>
+        <div class="scan"></div>
+        <div class="reflection"></div>
+        <div class="phosphor"></div>
+        <div id="failure" hidden></div>
+      </div>
+    </div>
+    <div id="panel">
+      <div class="badge" aria-label="Commodore 64">
+        <svg viewBox="0 0 456 130" fill-rule="evenodd" aria-hidden="true">
+          <defs>
+            <linearGradient id="metal" x2="0.16" y2="1">
+              <stop stop-color="#f8f6e8"/><stop offset=".42" stop-color="#eee9d9"/>
+              <stop offset="1" stop-color="#b5ac99"/>
+            </linearGradient>
+            <path id="letter-o" d="M1 12Q1 1 11 1H30Q40 1 40 12V18Q40 29 30 29H11Q1 29 1 18ZM12 13V17Q12 21 16 21H25Q29 21 29 17V13Q29 9 25 9H16Q12 9 12 13Z"/>
+            <path id="letter-m" d="M1 1H11V5Q13 1 20 1H25Q31 1 34 6Q36 1 43 1H50Q59 1 59 12V29H48V15Q48 10 43 10H40Q35 10 35 15V29H25V15Q25 10 20 10H17Q12 10 12 15V29H1Z"/>
+          </defs>
+          <rect x="3" y="3" width="450" height="124" rx="62" fill="url(#metal)"/>
+          <rect x="10" y="10" width="436" height="110" rx="55" fill="#302520"/>
+          <g transform="translate(49 27) scale(.864 .91)" fill="url(#metal)">
+            <path d="M40 13H29Q29 9 25 9H16Q12 9 12 13V17Q12 21 16 21H25Q29 21 29 17H40Q40 29 30 29H11Q1 29 1 18V12Q1 1 11 1H30Q40 1 40 13Z"/>
+            <use href="#letter-o" x="42"/>
+            <use href="#letter-m" x="84"/>
+            <use href="#letter-m" x="146"/>
+            <use href="#letter-o" x="208"/>
+            <path transform="translate(250)" d="M31-10H42V29H31V26Q28 29 22 29H11Q1 29 1 18V12Q1 1 11 1H22Q28 1 31 5ZM12 13V17Q12 21 17 21H26Q31 21 31 17V13Q31 9 26 9H17Q12 9 12 13Z"/>
+            <use href="#letter-o" x="294"/>
+            <path transform="translate(336)" d="M1 1H11V6Q14 1 20 1H24Q34 1 34 12V16H24V14Q24 9 19 9H17Q12 9 12 15V29H1Z"/>
+            <path transform="translate(372)" d="M40 17H12Q12 22 16 22H25Q29 22 29 20H40Q40 29 30 29H11Q1 29 1 18V12Q1 1 11 1H30Q40 1 40 12ZM12 12H29Q29 8 25 8H16Q12 8 12 12Z"/>
+          </g>
+          <g transform="translate(51 60)">
+            <rect width="222" height="6" fill="#eb3924"/>
+            <rect width="222" height="6" y="11" fill="#fe942b"/>
+            <rect width="222" height="6" y="22" fill="#ffda16"/>
+            <rect width="222" height="6" y="33" fill="#00b28e"/>
+            <rect width="222" height="6" y="44" fill="#006dc1"/>
+          </g>
+          <path fill="url(#metal)" d="M337 80H319Q319 76 314 76H305Q300 76 300 82V85Q303 82 309 82H326Q338 82 338 92V99Q338 109 326 109H296Q284 109 284 96V81Q284 66 298 66H324Q337 66 337 80ZM300 95V97Q300 100 304 100H318Q322 100 322 97V95Q322 92 318 92H304Q300 92 300 95ZM343 89L371 66H392V91H400V101H392V109H376V101H343ZM359 91H376V77Z"/>
+        </svg>
+      </div>
+      <span class="model">1084<span>S</span></span>
+      <div class="grill" aria-hidden="true"></div>
+      <div id="keys">
+        <button id="sound" aria-label="Ton umschalten" aria-pressed="true" title="Ton (M)">
+          <svg viewBox="0 0 24 24"><path d="M4 10H8L13 6V18L8 14H4Z" fill="currentColor"/><path class="waves" d="M16 9Q19 12 16 15M19 6Q24 12 19 18"/><path class="muted" d="M16 9L22 15M22 9L16 15"/></svg>
+          <span>SOUND</span>
+        </button>
+        <button id="crt" aria-label="Röhreneffekt umschalten" aria-pressed="true" title="Röhreneffekt (C)">
+          <svg viewBox="0 0 24 24"><path d="M4 6H20M4 10H20M4 14H20M4 18H20"/></svg>
+          <span>CRT</span>
+        </button>
+        <button id="full" aria-label="Vollbild umschalten" aria-pressed="false" title="Vollbild (F)">
+          <svg viewBox="0 0 24 24"><path d="M4 10V5H10M14 5H20V10M20 14V19H14M10 19H4V14"/></svg>
+          <span>FULL</span>
+        </button>
+        <button id="menu" aria-label="Menü und Pause" title="Menü / Pause (Esc)">
+          <svg viewBox="0 0 24 24"><path d="M5 6H19M5 12H19M5 18H19" stroke-width="2.7"/></svg>
+          <span>MENU</span>
+        </button>
+      </div>
+      <div id="powerunit"><i></i><button id="power" aria-label="Monitor ein- oder ausschalten" aria-pressed="true" title="Ein / Aus">
+        <svg viewBox="0 0 24 24"><path d="M12 3V11M8 6.5a7 7 0 1 0 8 0"/></svg>
+        <span>POWER</span>
+      </button></div>
+    </div>
+    <div class="texture"></div>
+  </div>
+  <div id="touch">
+    <div id="stick" class="pad"><div></div></div>
+    <button id="fire" aria-label="Feuern"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="10"/><path d="M16 1V11M16 21V31M1 16H11M21 16H31"/></svg></button>
+    <button id="jump" aria-label="Springen"><svg viewBox="0 0 32 32"><path d="M5 17L16 6L27 17M16 6V28"/></svg></button>
+    <button id="swap" aria-label="Waffe wechseln"><svg viewBox="0 0 32 32"><path d="M4 10H26L20 4M28 22H6L12 28"/></svg></button>
+    <button id="hold" aria-label="Pause">II</button>
+  </div>
+  <p id="hint" class="sr">WASD zum Laufen. Maus oder Pfeiltasten zum Zielen. Linksklick oder Strg zum Feuern. Leertaste zum Springen. Eins bis vier für Waffen. Escape für Pause.</p>
+  <p id="announce" class="sr" aria-live="polite"></p>
+</main>
+<noscript>Ionfall 64 benötigt JavaScript und WebAssembly.</noscript>
+<script>
+/*SCRIPTS*/
+</script>
+</body>
+</html>

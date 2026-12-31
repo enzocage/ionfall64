@@ -72,6 +72,24 @@ priv fn choose_weapon(mut f: Fighter, number: i32) {
     }
 }
 
+// Short, visible cone for touch or keyboard aiming. Walls always win.
+priv fn assist(m: Match, p: math.Vec3, direction: math.Vec3) -> math.Vec3 {
+    let best: f32 = 0.991
+    let aim = direction
+    for i in 1..m.fighters.len() {
+        let f = m.fighters[i]
+        if f.dead > 0 || f.safety > 0 { continue }
+        let target = middle(f)
+        let dir = target.sub(p).normalize_or_zero()
+        let dot = dir.dot(direction)
+        if dot > best && clear_path(m.arena, p, target) {
+            aim = dir
+            best = dot
+        }
+    }
+    aim
+}
+
 priv fn human(mut m: Match, cmd: Controls) {
     let f = m.fighters[0].clone()
     f.yaw = (f.yaw + cmd.yaw).rem_euclid(std.f32.TAU)
@@ -84,6 +102,7 @@ priv fn human(mut m: Match, cmd: Controls) {
     let event = walk(mut f, m.arena, wish, cmd.jump, 9.2)
     if event > 0 { sound(mut m, event, f.p, 0.8) }
     let aim = sight(f.yaw, f.pitch)
+    if cmd.assist && cmd.fire { aim = assist(m, eye(f), aim) }
     m.fighters[0] = move f
     if cmd.fire { shot(mut m, 0, aim) }
 }

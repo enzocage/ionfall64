@@ -27,7 +27,7 @@ pub fn start(handle: u64, map_id: u32, mode: u32, skill: u32, bots: u32, limit: 
 pub fn advance(handle: u64, flags: i32, weapon: i32, turn: f32, tilt: f32, forward: f32, side: f32) -> i32 {
     let .Some(g) = std.hot.try_box_take<Game>(handle) else { return -2 }
     let cmd = Controls { yaw: turn, pitch: tilt, forward, side, jump: (flags & 1) != 0,
-        fire: (flags & 2) != 0, weapon }
+        fire: (flags & 2) != 0, assist: (flags & 4) != 0, weapon }
     tick(mut g.battle, cmd)
     let winner = g.battle.winner
     let _ = std.hot.try_box_put(handle, move g)

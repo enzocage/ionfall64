@@ -1,0 +1,216 @@
+const MAPS=['SONNENWERK','RELAIS','GLUTKERN'];
+const MODES=['DEATHMATCH','DUELL','INSTAGIB'];
+const NAMES=['DU','ROST','VIPER','NOVA','FROST','FUNKE'];
+const LIMITS=[5,10,15,20];
+const DEFAULTS={map:0,mode:0,skill:1,bots:3,limit:1,crt:1,muted:0,music:5,effects:8,
+  sense:5,boot:0,logo:0,invert:0,assist:0};
+const MAX={map:2,mode:2,skill:2,bots:5,limit:3,crt:1,muted:1,music:10,effects:10,
+  sense:10,boot:2,logo:1,invert:1,assist:1};
+function preferences(){
+  const cfg={...DEFAULTS};
+  try {
+    const saved=JSON.parse(localStorage.getItem('ionfall.64')||'{}');
+    for(const k of Object.keys(DEFAULTS)){
+      if(Number.isInteger(saved[k]) && saved[k]>=0 && saved[k]<=MAX[k])cfg[k]=saved[k];
+    }
+    cfg.bots=Math.max(1,cfg.bots);cfg.sense=Math.max(1,cfg.sense);
+  } catch{}
+  return cfg;
+}
+function savePreferences(cfg){
+  try{localStorage.setItem('ionfall.64',JSON.stringify(cfg));}catch{}
+}
+
+class DisplayMenu {
+  constructor(cover,font){
+    this.buf=new Uint8Array(32000);
+    this.cover=cover;
+    this.font=font;
+    this.rows=[];this.index=0;this.back='title';
+    this.page='title';this.stars=[];this.hint='';
+  }
+  rect(x,y,w,h,ink){
+    for(let i=0;i<h;i++){
+      const n=(y+i)*160+x;
+      this.buf.fill(ink,n,n+w);
+    }
+  }
+  text(x,y,text,ink=1,height=1,spacing=1){
+    for(const ch of text){
+      const offset=ch.charCodeAt(0)*8;
+      for(let j=0;j<7;j++){
+        const mask=this.font[offset+j];
+        for(let i=0;i<5;i++){
+          if(mask&(16>>i))this.rect(x+i,y+j*height,1,height,ink);
+        }
+      }
+      x+=5+spacing;
+    }
+  }
+  center(y,text,c=1,height=1) {this.text(81-3*text.length,y,text,c,height);}
+  sparkle(x,y,phase){
+    if(phase<2)this.rect(x,y,1,1,1);
+    if(phase===1){
+      this.rect(x-1,y,3,1,3);this.rect(x,y-2,1,5,3);this.rect(x,y,1,1,1);
+    }
+  }
+  arrow(x,y,time){
+    x+=Math.round(Math.sin(time*.008));
+    for(let k=0;k<6;k++)this.rect(x+k,y+k,1,12-k*2,k===0?1:7);
+  }
+  goto(name,cfg,returnTo='title',index=0){
+    this.page=name;this.back=returnTo;this.index=index;
+    this.rows=[];
+    const row=(y,h,label,key,values=null,min=0)=>this.rows.push({y,h,label,key,values,min});
+    switch(name){
+    case 'title':
+      ['SPIELEN','ARENA','OPTIONEN','STEUERUNG','C64-INTRO'].forEach((label,i)=>
+        row(89+i*18,18,label,['play','setup','options','help','intro'][i]));
+      break;
+    case 'setup':
+      row(39,18,'KARTE','map',MAPS);
+      row(57,18,'MODUS','mode',MODES);
+      if(cfg.mode!==1)row(75,18,'BOTS','bots',[0,1,2,3,4,5],1);
+      row(93,18,'STUFE','skill',['LEICHT','NORMAL','HART']);
+      row(111,18,'FRAGS','limit',LIMITS);
+      row(142,17,'SPIELEN','play');
+      row(161,16,'ZURuCK','back');
+      break;
+    case 'options':{
+      const yes=['AUS','EIN'],number=[0,1,2,3,4,5,6,7,8,9,10];
+      row(31,16,'MUSIK','music',number);
+      row(47,16,'EFFEKTE','effects',number);
+      row(63,16,'MAUS','sense',number,1);
+      row(79,16,'Y UMKEHREN','invert',yes);
+      row(95,16,'ZIELHILFE','assist',yes);
+      row(111,16,'RoHRE','crt',yes);
+      row(127,16,'LOADER','boot',['EINMAL','IMMER','AUS']);
+      row(143,16,'SUNRIDERS','logo',['1 ZEILE','2 ZEILEN']);
+      row(165,15,'ZURuCK','back');
+      break;
+    }
+    case 'help': case 'rules':
+      row(156,15,name==='help'?'SPIELREGELN':'STEUERUNG',name==='help'?'rules':'help');
+      row(171,15,'ZURuCK','back');
+      break;
+    case 'pause':
+      row(52,21,'WEITER','resume');row(73,21,'NEUSTART','restart');
+      row(94,21,'OPTIONEN','options');row(115,21,'STEUERUNG','help');
+      row(136,21,'HAUPTMENu','title');
+      break;
+    case 'result':
+      row(137,15,'REVANCHE','restart');row(152,15,'REPLAY','replay');
+      row(167,15,'HAUPTMENu','title');
+      break;
+    }
+    this.index=Math.max(0,Math.min(index,this.rows.length-1));
+  }
+  get selected(){return this.rows[this.index];}
+  move(d){this.index=(this.index+d+this.rows.length)%this.rows.length;}
+  at(x,y){
+    if(x<4||x>(this.page==='title'?77:156))return -1;
+    return this.rows.findIndex(r=>y>=r.y&&y<r.y+r.h);
+  }
+  change(cfg,d){
+    const row=this.selected;
+    if(!row?.values)return;
+    const n=row.values.length-row.min;
+    cfg[row.key]=row.min+((cfg[row.key]-row.min+d+n)%n);
+    if(row.key==='mode')this.goto('setup',cfg,'title',1);
+  }
+  title(time){
+    this.buf.set(this.cover);
+    let i=0;
+    for(const [x,y] of [[15,14],[45,7],[76,12],[105,23],[141,6],[155,38],[73,22],[57,66],[101,70],[36,54],[144,26]]){
+      this.sparkle(x,y,(Math.floor(time/135)+i++*13)%43);
+    }
+    // A single scanner sweeps the face shield.
+    const sweep=Math.floor(time/65)%85;
+    if(sweep<23){
+      const y=70+Math.round(Math.sin(sweep/8)*4);
+      this.rect(94+sweep,y,1,2,1);
+    }
+    for(let j=0;j<this.rows.length;j++){
+      const row=this.rows[j],selected=j===this.index;
+      if(selected)this.arrow(8,row.y+3,time);
+      this.text(18,row.y+2,row.label,selected?7:15,2);
+    }
+    this.text(9,184,'^v WAHL',3);
+    this.text(57,184,'> OK',3);
+  }
+  header(label){
+    this.buf.fill(0);
+    for(let j=0;j<160;j+=2){
+      const y=6+(j*123%21);
+      this.rect(j,y,1,1,(j%3===0)?6:11);
+    }
+    this.rect(4,4,152,1,6);
+    this.rect(4,25,152,1,14);
+    const x=77-3*label.length;
+    this.rect(x,5,label.length*6+6,19,0);
+    this.center(8,label,3,2);
+  }
+  paint(state,time){
+    const {cfg,summary}=state;
+    if(this.page==='title'){
+      this.title(time);
+      return this.buf;
+    }
+    this.header(({options:'OPTIONEN',setup:'ARENA',pause:'PAUSE',help:'STEUERUNG',
+      rules:'SPIELREGELN',result:summary?.[1]===0?'SIEG!':'RUNDE VORBEI'})[this.page]);
+    if(this.page==='help'){
+      const help=state.mobile?[
+        ['BEWEGEN','LINKS ZIEHEN'],['ZIELEN','RECHTS'],['FEUERN','ZIELKREIS'],['SPRUNG','PFEIL'],
+        ['WAFFE','WECHSEL'],['PAUSE','II'],['TON','SOUND'],['BILD','FULL']
+      ]:[
+        ['LAUFEN','W A S D'],['ZIELEN','MAUS / ^v<>'],['FEUERN','KLICK / STRG'],
+        ['SPRUNG','LEERTASTE'],['WAFFEN','1-4 / RAD'],['PUNKTE','TAB'],['PAUSE','ESC / P'],
+        ['TON / CRT','M / C'],['VOLLBILD','F']
+      ];
+      help.forEach(([a,b],i)=>{
+        this.text(9,34+i*13,a,15);
+        this.text(151-b.length*6,34+i*13,b,1);
+      });
+    }else if(this.page==='rules'){
+      ['5 MINUTEN ODER FRAGZIEL','MEISTE FRAGS GEWINNEN.',
+       '1 PULS    UNBEGRENZT','2 SCHROT  NAHKAMPF','3 RAKETE  FLaCHENSCHADEN','4 LANZE   PRaZISION',
+       'KERN GIBT 10 S. DOPPELT','INSTAGIB  EIN TREFFER','DUELL     1 GEGEN 1'].forEach((v,i)=>this.text(8,34+i*13,v,i===0||i===6?3:15));
+    }else if(this.page==='pause'){
+      this.center(34,MAPS[cfg.map]+' / '+MODES[cfg.mode],15);
+      this.center(169,'ESC  WEITER',3);
+    }else if(this.page==='result'&&summary){
+      const s=summary;
+      this.text(11,34,'NAME     FRAGS    TOT',3);
+      const ranked=Array.from({length:s[2]},(_,i)=>i).sort((a,b)=>s[16+2*b]-s[16+2*a]);
+      ranked.forEach((id,j)=>{
+        const c=id===0?7:15,y=47+12*j;
+        this.text(11,y,NAMES[id],c);
+        this.text(76,y,''+s[16+2*id],c);
+        this.text(127,y,''+s[17+2*id],c);
+      });
+      this.center(122,'BESTE SERIE  '+s[6],13);
+    }
+    for(let i=0;i<this.rows.length;i++){
+      const {y,h,label,key,values,min}=this.rows[i], hot=i===this.index;
+      const single=this.page==='pause';
+      const py=y+Math.floor((h-(single?14:7))/2);
+      if(hot)this.arrow(6,y+Math.floor((h-12)/2),time);
+      if(key!=='bots'||cfg.mode!==1){
+        this.text(16,py,label,hot?7:15,single?2:1);
+      }
+      if(values){
+        const val=''+values[cfg[key]];
+        this.text(146-6*val.length,py,val,hot?7:3);
+        if(hot){
+          this.text(138-6*val.length,py,'<',7);this.text(148,py,'>',7);
+        }
+      }
+    }
+    if(this.page==='setup'&&cfg.mode===1){
+      this.text(16,80,'BOTS',12); this.text(134,80,'1',12);
+    }
+    this.rect(4,186,152,1,6);
+    this.center(190,this.selected?.values?'<> aNDERN    ESC ZURuCK':'^v WAHL   RETURN OK',14);
+    return this.buf;
+  }
+}

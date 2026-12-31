@@ -85,9 +85,9 @@ priv fn new_match(map_id: u32, mode: u32, skill: u32, bots: u32, limit: i32, see
         f.roam = (i + 3) % arena.drops.len()
         if i > 0 {
             f.gun = if mode == INSTA { LANCE } else { (i + map_id.to_u64()) % 3 }
-            f.delay = 72 + 9 * i.to_i32()
+            f.delay = 162 + 9 * i.to_i32() - 24 * skill.to_i32()
         } else {
-            f.safety = 114
+            f.safety = 162
         }
         roster.push(move f)
     }

@@ -32,3 +32,30 @@ class RamBoard {
     return data;
   }
 }
+
+// Log 120 Hz inputs in the high half of the 33-bit board. Only a seed and
+// player commands are needed. Replays run through Blood's normal physics.
+class Replay {
+  static base=2**32;
+  constructor(ram) {
+    this.ram=ram;
+    this.bytes=new Uint8Array(20);
+    this.floats=new Float32Array(this.bytes.buffer,4,4);
+    this.count=0;
+  }
+  start(options) {
+    this.params=options;
+    this.count=0;
+  }
+  record(flags,gun,dx,dy,fwd,side) {
+    if(this.count>=36000)return;
+    this.bytes[0]=flags;
+    this.bytes[1]=gun+1;
+    this.floats[0]=dx;this.floats[1]=dy;this.floats[2]=fwd;this.floats[3]=side;
+    this.ram.put(Replay.base+20*this.count++,this.bytes);
+  }
+  play(engine,index) {
+    this.bytes.set(this.ram.get(Replay.base+20*index,20));
+    return engine.tick(this.bytes[0],this.bytes[1]-1,...this.floats);
+  }
+}
