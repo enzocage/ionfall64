@@ -94,6 +94,7 @@ pub fn status(handle: u64, mut out: [i32]) {
     out[14] = (m.fighters[0].p.z * 100.0).to_i32()
     out[15] = m.fighters[0].hurt
     out[28] = m.fighters[0].hit
+    for i in 16..28u64 { out[i] = 0 }
     for i in 0..m.fighters.len() {
         out[16 + i * 2] = m.fighters[i].frags
         out[17 + i * 2] = m.fighters[i].deaths

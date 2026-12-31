@@ -47,3 +47,36 @@ assert.deepEqual(line(175),line(0));
 assert.deepEqual(line(176),[14,14,14,2,2,14,2,2]);
 assert.deepEqual(line(199),line(176));
 console.log('C64 OK · ROM / IO2 / 6510 / CIA-1 / both Sunriders intros / VIC-II raster split');
+
+// Toggle both real reticle sprites on successive frames. Raster line 176
+// must remain hires regardless of how many cycles the sprite DMA steals.
+const band=(y,n=1)=>pc.fb.slice((36+y)*pc.stride,(36+y+n)*pc.stride);
+for(let i=0;i<80;i++){
+  const color=i%3===0?0:1;
+  pc.begin(0,true,color);pc.dma(packet);pc.e.paint();
+  assert.equal(band(175).filter(x=>x===7).length,80);
+  assert.equal(band(176).filter(x=>x===7).length,0);
+  assert.equal(band(73,35).includes(1),!!color);
+}
+// Test the top byte of the expansion through 6510 bus cycles, including
+// the 33rd address bit. This tiny reset ROM is deliberately independent
+// of the game's loader.
+const ramtest=new Uint8Array(8192);
+ramtest.set([
+  0x78,0xa9,0x37,0x85,0x01,0xa9,0x2f,0x85,0x00, // SEI, enable IO
+  0xa9,0xff,0x8d,0x00,0xde,0x8d,0x01,0xde,0x8d,0x02,0xde,
+  0xa9,0x01,0x8d,0x03,0xde,                       // final page
+  0xa9,0x87,0x8d,0xff,0xdf,                      // STA $dfff
+  0xad,0xff,0xdf,0x8d,0xc0,0x02,
+  0xa9,0x00,0x8d,0x03,0xde,                       // low 4 GiB
+  0xad,0xff,0xdf,0x8d,0xc1,0x02,
+  0x4c,0x2f,0xe0
+]);
+ramtest.set([0,0xe0],0x1ffc);
+const probe=new Computer(new WebAssembly.Module(file('build/c64.wasm')),ramtest,file('build/chargen.bin'),prg);
+probe.reu.put(2**32-1,[0x45]);
+probe.reset(0,0);
+probe.e.frame(0);
+assert.equal(probe.reu.read(0x1ffffff,255),0x87);
+assert.deepEqual([...probe.ram.slice(0x2c0,0x2c2)],[0x87,0x45]);
+console.log('6510 OK · sprite DMA / high and low 4 GiB on IO1 and IO2');

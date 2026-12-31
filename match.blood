@@ -20,8 +20,8 @@ priv fn respawn(mut m: Match, who: u64) {
     let fresh = spawn(m.arena.starts[pick], m.mode)
     fresh.deaths = m.fighters[who].deaths
     fresh.frags = m.fighters[who].frags
-    fresh.safety = 114
-    fresh.delay = 28
+    fresh.safety = if who == 0 { 180 } else { 114 }
+    fresh.delay = if who == 0 { 9 } else { 42 }
     m.fighters[who] = move fresh
     let here = m.fighters[who].p
     sparks(mut m, here, 3, 18, 3.2)
@@ -117,7 +117,7 @@ priv fn think(mut m: Match, who: u64, mut f: Fighter) {
     for k in 0..m.fighters.len() {
         if k == who || m.fighters[k].dead > 0 || m.fighters[k].safety > 0 { continue }
         let dist = f.p.distance(m.fighters[k].p)
-        let weight = if k == 0 { 0.93f32 } else { 1.0f32 }
+        let weight = if k == 0 { 1.24f32 - 0.15 * difficulty } else { 1.0f32 }
         if dist < chase_dist {
             chase = k
             chase_dist = dist
@@ -140,11 +140,11 @@ priv fn think(mut m: Match, who: u64, mut f: Fighter) {
             aim_at = aim_at.add(vel.scale(closest / 38.0))
             aim_at.y -= 0.52
         }
-        let deviation = (0.068 - 0.021 * difficulty) * closest + 0.10
+        let deviation = (0.110 - 0.040 * difficulty) * closest + (0.24 - 0.07 * difficulty)
         let err = math.Vec3.new(m.rng.range_f32(-deviation, deviation),
             m.rng.range_f32(-deviation, deviation), m.rng.range_f32(-deviation, deviation))
         f.aim = aim_at.add(err).sub(eye(f)).normalize_or_zero()
-        if target != f.target { f.focus = 48 - m.skill.to_i32() * 14 }
+        if target != f.target { f.focus = 83 - m.skill.to_i32() * 31 }
         f.yaw = f.aim.x.atan2(f.aim.z)
         f.pitch = f.aim.y.clamp(-1.0, 1.0).asin()
         if m.rng.unit_f32() < 0.16 { f.strafe = -f.strafe }

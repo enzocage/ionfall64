@@ -85,9 +85,11 @@ priv fn new_match(map_id: u32, mode: u32, skill: u32, bots: u32, limit: i32, see
         f.roam = (i + 3) % arena.drops.len()
         if i > 0 {
             f.gun = if mode == INSTA { LANCE } else { (i + map_id.to_u64()) % 3 }
-            f.delay = 162 + 9 * i.to_i32() - 24 * skill.to_i32()
+            // Give a first-time player time to face the action, even after
+            // firing cancels their spawn shield. Stagger the first shots.
+            f.delay = 477 + 13 * i.to_i32() - 162 * skill.to_i32()
         } else {
-            f.safety = 162
+            f.safety = 225
         }
         roster.push(move f)
     }
@@ -233,7 +235,7 @@ priv fn shot(mut m: Match, shooter: u64, aim: math.Vec3) {
     let power = m.fighters[shooter].power > 0
     if shooter == 0 { m.fired += 1 }
     if m.mode != INSTA && gun != RIFLE { m.fighters[shooter].ammo[gun] -= 1 }
-    let bot_pause = if shooter == 0 { 0 } else { 12 - (m.skill.to_i32() * 5) }
+    let bot_pause = if shooter == 0 { 0 } else { 23 - (m.skill.to_i32() * 10) }
     m.fighters[shooter].delay = RECOVERY[gun] + bot_pause
     m.fighters[shooter].recoil = if gun == RIFLE { 9 } else { 23 }
     m.fighters[shooter].safety = 0
