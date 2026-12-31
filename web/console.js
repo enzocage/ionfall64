@@ -16,7 +16,7 @@ class Console64 {
     this.ctx.imageSmoothingEnabled=false;
     this.mobile=matchMedia('(pointer:coarse)').matches;
     this.cfg=preferences();
-    this.keys=new Set();
+    this.keys=new Set();this.pad=new Joypad();
     this.last=0;this.lastDraw=0;this.acc=0;
     this.playedIntro=false;this.ready=false;
     this.summary=null;this.animation=0;
@@ -25,8 +25,8 @@ class Console64 {
     this.apply();
   }
   clear(){
-    this.keys.clear();
-    this.mouseX=0;this.mouseY=0;this.jump=false;this.fire=false;
+    this.keys.clear();this.pad.clear();
+    this.mouseX=0;this.mouseY=0;this.jump=false;this.hop=false;this.fire=false;
     this.tap=false;this.roll=0;this.gun=0;this.strafe=0;
     this.drag=null;this.stick=null;this.fwd=0;
     $('stick').firstElementChild.style.transform='';
@@ -48,7 +48,7 @@ class Console64 {
   }
   announce(){
     const row=this.menu.selected;
-    const message=labels[this.state]+(this.menu.page===this.state&&row?' · '+row.label+(row.values?' '+row.values[this.cfg[row.key]]:''):'');
+    const message=labels[this.state]+(this.menu.page===this.state&&row?' · '+row.label.replaceAll('a','Ä').replaceAll('u','Ü').replaceAll('o','Ö')+(row.values?' '+row.values[this.cfg[row.key]]:''):'');
     $('announce').textContent=message;
   }
   apply(){
@@ -116,7 +116,7 @@ class Console64 {
   skip(){
     if(this.state!=='boot')return;
     if(this.bootToGame)this.lock();
-    this.bootAction=6;
+    this.bootAction=24;
   }
   back(){
     const page=this.state;
@@ -169,20 +169,20 @@ class Console64 {
   }
   joystick(){
     const has=key=>this.keys.has(key);
-    return (has('KeyW')?1:0)|(has('KeyS')?2:0)|(has('KeyA')?4:0)|(has('KeyD')?8:0)|
+    return this.pad.bits|(has('KeyW')?1:0)|(has('KeyS')?2:0)|(has('KeyA')?4:0)|(has('KeyD')?8:0)|
       (this.tap||this.fire||has('ControlLeft')||has('ControlRight')||has('KeyX')?16:0);
   }
   step(joy,parts){
     const has=key=>Number(this.keys.has(key));
     const scale=.00052*this.cfg.sense;
-    const turn=this.mouseX*scale/parts+(has('ArrowRight')-has('ArrowLeft'))*.0205;
-    const pitch=(this.cfg.invert?1:-1)*this.mouseY*scale/parts+(has('ArrowUp')-has('ArrowDown'))*.014;
+    const turn=this.pad.turn+this.mouseX*scale/parts+(has('ArrowRight')-has('ArrowLeft'))*.0205;
+    const pitch=this.pad.pitch+(this.cfg.invert?1:-1)*this.mouseY*scale/parts+(has('ArrowUp')-has('ArrowDown'))*.014;
     const fwd=Number(!!(joy&1))-Number(!!(joy&2))+this.fwd;
     const side=Number(!!(joy&8))-Number(!!(joy&4))+this.strafe;
-    const flags=(this.jump||has('Space')?1:0)|(joy&16?2:0)|(this.cfg.assist||this.mobile||has('KeyX')||has('ControlLeft')?4:0);
+    const flags=(this.pad.jump||this.hop||this.jump||has('Space')?1:0)|(joy&16?2:0)|(this.cfg.assist||this.mobile||(this.pad.bits&16)||has('KeyX')||has('ControlLeft')||has('ControlRight')?4:0);
     this.memory.record(flags,this.gun,turn,pitch,fwd,side);
     const winner=this.game.tick(flags,this.gun,turn,pitch,fwd,side);
-    this.gun=0;this.tap=false;
+    this.gun=0;this.tap=false;this.hop=false;
     return winner;
   }
   screenUpdate(border=false){
@@ -229,7 +229,8 @@ class Console64 {
     this.acc-=count*TICK;
     const watching=this.state==='replay';
     const stats=this.game.stats();
-    const reticle=stats[7]||this.keys.has('Tab')?0:stats[28]?7:1;
+    const table=this.keys.has('Tab')||this.pad.table;
+    const reticle=stats[7]||table?0:stats[28]?7:1;
     const joy=this.pc.begin(this.joystick(),true,reticle);
     let winner=-1;
     for(let j=0;j<count;j++){
@@ -242,7 +243,7 @@ class Console64 {
     if(count>0)this.mouseX=this.mouseY=0;
     const events=this.game.sounds();
     if(events.length)this.audio.post({sounds:events});
-    this.pc.dma(this.game.draw((this.keys.has('Tab')?1:0)|(watching?2:0)));
+    this.pc.dma(this.game.draw((table?1:0)|(watching?2:0)));
     this.pc.e.paint();
     this.screenUpdate();
     this.lastDraw=now;this.dirty=false;
@@ -252,7 +253,9 @@ class Console64 {
   update(now){
     const elapsed=Math.max(0,Math.min(100,now-this.last));
     this.last=now;
-    if(this.state==='off'||document.hidden)return;
+    if(document.hidden)return;
+    this.pad.poll(this);
+    if(this.state==='off')return;
     if(this.state==='boot'){this.load(elapsed);return;}
     if(this.state==='play'||this.state==='replay'){
       this.run(now,elapsed);return;

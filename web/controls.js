@@ -25,7 +25,7 @@ function controls(app){
     fn();
     screen.focus({preventScroll:true});
   });
-  click('power',()=>app.power());click('sound',audible);click('crt',scan);click('full',fullscreen);
+  click('leave',fullscreen);click('power',()=>app.power());click('sound',audible);click('crt',scan);click('full',fullscreen);
   click('menu',()=>app.state==='title'?app.switchTo('options'):app.back());
   on(window,'blur',()=>{app.clear();app.pause();});
   on(document,'visibilitychange',()=>{
@@ -33,7 +33,7 @@ function controls(app){
     else {app.last=performance.now();app.apply();}
   });
   on(window,'keydown',e=>{
-    if(e.altKey||e.metaKey||e.ctrlKey&&!e.code.startsWith('Control'))return;
+    if(e.altKey||e.metaKey||e.ctrlKey&&app.state!=='play'&&!e.code.startsWith('Control'))return;
     if(document.activeElement?.tagName==='BUTTON'&&(e.code==='Enter'||e.code==='Space'))return;
     const k=e.code;
     if(k==='Tab'&&app.state!=='play'&&app.state!=='replay')return;
@@ -62,6 +62,7 @@ function controls(app){
     if(app.state==='play'||app.state==='replay'){
       app.keys.add(k);
       if(k==='ControlLeft'||k==='ControlRight'||k==='KeyX')app.tap=true;
+      if(k==='Space')app.hop=true;
       if(k==='KeyQ')app.gun=-1;
       if(k==='KeyE')app.gun=5;
       if(k.startsWith('Digit')||k.startsWith('Numpad'))app.gun=Number(k.at(-1));
@@ -94,16 +95,16 @@ function controls(app){
     if(touch)app.mobile=true;
     if(app.state==='off'){app.power();return;}
     if(app.state==='boot'){app.skip();return;}
-    if(app.state==='replay')return;
+    if(app.state==='replay'){app.pause();return;}
     if(app.state==='play'){
       if(!touch) {
         app.lock();
         if(e.button===0){app.fire=true;app.tap=true;}
-        if(e.button===2)app.jump=true;
+        if(e.button===2)app.hop=app.jump=true;
       }
       if(!document.pointerLockElement) {
         app.drag={x:e.clientX,y:e.clientY,id:e.pointerId};
-        screen.setPointerCapture(e.pointerId);
+        if(touch)screen.setPointerCapture(e.pointerId);
       }
       return;
     }
@@ -118,7 +119,12 @@ function controls(app){
     app.menu.index=i;
     app.activate(x<102&&app.menu.selected.values?-1:1);
   });
-  on(screen,'pointermove',e=>{
+  on(window,'pointerdown',e=>{
+    if(e.pointerType!=='touch'||app.state!=='play'||e.target===screen||
+       e.target.closest('#touch,button')||app.drag)return;
+    app.drag={x:e.clientX,y:e.clientY,id:e.pointerId};
+  });
+  on(window,'pointermove',e=>{
     if(document.pointerLockElement)return;
     if(app.state==='play'){
       const d=app.drag;
@@ -129,7 +135,7 @@ function controls(app){
       }
       return;
     }
-    if(['replay','boot','off'].includes(app.state)||e.pointerType==='touch')return;
+    if(e.target!==screen||['replay','boot','off'].includes(app.state)||e.pointerType==='touch')return;
     const i=app.menu.at(...local(e));
     if(i>=0&&i!==app.menu.index){
       app.menu.index=i;app.dirty=true;app.announce();
@@ -170,7 +176,7 @@ function controls(app){
       b.setPointerCapture(e.pointerId);
       if(id==='hold')app.pause();
       else if(id==='swap')app.gun=5;
-      else {app[id]=true;if(id==='fire')app.tap=true;}
+      else {app[id]=true;if(id==='fire')app.tap=true;else app.hop=true;}
     });
     on(b,'lostpointercapture',()=>{if(id==='jump'||id==='fire')app[id]=false;});
   }

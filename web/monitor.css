@@ -75,17 +75,48 @@ body.wide .reflection{opacity:.35}
   #panel button span{font-size:1cqw}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
-#monitor.touchplay #touch{position:absolute;inset:0;display:block;z-index:6;pointer-events:none;--unit:min(7vw,10dvh)}
-#touch .pad,#touch button{position:absolute;pointer-events:auto;background:#22263394;border-radius:50%;border:1.5px solid #fff9;box-shadow:0 2px 6px #0005;color:#fff;touch-action:none;width:var(--unit);height:var(--unit);display:grid;place-items:center}
-#touch button svg{fill:none;stroke:currentColor;stroke-width:2;width:65%;height:65%}
-#touch #stick{width:calc(var(--unit)*1.95);height:calc(var(--unit)*1.95);left:6.4%;bottom:17%}
-#touch .pad div{border-radius:50%;width:41%;aspect-ratio:1;background:#fff9}
-#touch #fire{width:calc(var(--unit)*1.25);height:calc(var(--unit)*1.25);bottom:17%;right:7%;background:#91363ec7}
-#touch #jump{bottom:19%;right:calc(7% + var(--unit)*1.45)}
-#touch #swap{right:7%;bottom:calc(17% + var(--unit)*1.45)}
-#touch #hold{top:8%;right:7%;font:bold calc(var(--unit)*.42) sans-serif}
-@media (max-aspect-ratio:1/1){
-  #monitor.touchplay #touch{--unit:min(13vw,9dvh)}
-  #touch #stick,#touch #fire,#touch #jump{bottom:calc(-1 * var(--unit) - 16%)}
-  #touch #swap{bottom:calc(var(--unit)*.44 - 16%)}
+#leave{display:none}
+body.wide #leave{position:fixed;display:grid;place-items:center;left:max(3.2vw,env(safe-area-inset-left));top:max(4dvh,env(safe-area-inset-top));width:clamp(34px,6dvh,48px);aspect-ratio:1;border:1px solid #fff9;border-radius:50%;background:#13151dbb;color:#fff;z-index:10;opacity:.73}
+#leave svg{width:53%;height:53%;fill:none;stroke:currentColor;stroke-width:2}
+@media (hover:hover){
+  body.wide #leave:not(:hover,:focus-visible){opacity:.14}
+  body.wide:has(.ingame:not(.touchplay)) #leave:not(:hover,:focus-visible){opacity:0}
+}
+#monitor.touchplay #touch{position:absolute;top:calc(50% - 49.45dvh);left:calc(50% - 50vw);width:100vw;height:100dvh;display:block;z-index:6;pointer-events:none;
+  --unit:min(7vw,12.5dvh);--left:max(4vw,env(safe-area-inset-left));--right:max(4vw,env(safe-area-inset-right));--base:max(8dvh,env(safe-area-inset-bottom))}
+body.wide #monitor.touchplay #touch{top:calc(50% - 50dvh)}
+#touch .pad,#touch button{position:absolute;pointer-events:auto;background:linear-gradient(145deg,#494954ba,#151925ba);border-radius:50%;border:1.5px solid #fff9;
+  box-shadow:inset 0 2px 3px #ffffff38,inset 0 -3px 4px #0005,0 3px 8px #0006;color:#fffbef;touch-action:none;width:var(--unit);height:var(--unit);display:grid;place-items:center}
+#touch button svg{fill:none;stroke:currentColor;stroke-width:2;width:61%;height:61%}
+#touch #stick{width:calc(var(--unit)*1.95);height:calc(var(--unit)*1.95);left:var(--left);bottom:var(--base);
+  background:radial-gradient(circle,#10111cc4 25%,#292832b5 49%,#13121ce6 73%);box-shadow:inset 0 2px 4px #0009,0 1px 3px #f7ebdc30}
+#touch .pad div{border-radius:50%;width:48%;aspect-ratio:1;background:radial-gradient(circle at 54% 60%,#998f7d,#ddd2bb 67%,#877c6d 75%);box-shadow:0 3px 6px #000b}
+#touch #fire{width:calc(var(--unit)*1.25);height:calc(var(--unit)*1.25);bottom:var(--base);right:var(--right);background:linear-gradient(140deg,#cc545add,#8c252cdd);border-color:#f8dfcb}
+#touch #jump{bottom:calc(var(--base) + var(--unit)*.15);right:calc(var(--right) + var(--unit)*1.5)}
+#touch #swap{right:var(--right);bottom:calc(var(--base) + var(--unit)*1.48)}
+#touch #hold{top:max(5dvh,env(safe-area-inset-top));right:var(--right);font:bold calc(var(--unit)*.42) sans-serif}
+#touch button:active{filter:brightness(1.6);scale:.94}
+@media(max-aspect-ratio:8/5){
+  #monitor.touchplay #touch{--unit:min(8.7vw,11dvh);--left:max(1.6vw,env(safe-area-inset-left));--right:max(1.6vw,env(safe-area-inset-right));--base:max(26dvh,env(safe-area-inset-bottom))}
+  #touch #stick{opacity:.68}
+  #touch #jump{bottom:calc(var(--base) + var(--unit)*1.5);right:calc(var(--right) + var(--unit)*1.2)}
+  #touch button{opacity:.79}
+}
+@media(max-aspect-ratio:1/1){
+  #monitor.touchplay{width:min(99vw,88dvh);margin-top:-20dvh}
+  body.wide #monitor.touchplay{width:min(100vw,98dvh);margin-top:-20dvh}
+  #monitor.touchplay #touch,body.wide #monitor.touchplay #touch{
+    top:calc(50% - 40dvh);--unit:min(14vw,7.8dvh);--left:6.5vw;--right:6.5vw;
+    --base:max(env(safe-area-inset-bottom),clamp(2dvh,calc(19dvh - 24vw),10dvh))}
+  #touch #stick,#touch button{opacity:1}
+  #touch #hold{left:40%;top:auto;bottom:calc(var(--base) + var(--unit)*.28)}
+  #touch #jump{bottom:calc(var(--base) + var(--unit)*.15);right:calc(var(--right) + var(--unit)*1.5)}
+  #touch #swap{bottom:calc(var(--base) + var(--unit)*1.38)}
+  #panel .grill{margin:0}
+  #keys{gap:1.85cqw}
+  #panel button{width:6.9cqw;height:3.85cqw}
+  #panel button span{font-size:1.1cqw;bottom:calc(100% + .81cqw)}
+  #panel button svg{width:2.9cqw;height:2.9cqw}
+  #panel #power{width:7.3cqw;height:4.1cqw}
+  #panel #power svg{width:3.1cqw;height:3.1cqw}
 }

@@ -5,7 +5,7 @@ for(const name of ['game.wasm','c64.wasm','sid.wasm','driver.bin','boot.rom','ch
 }
 const scripts=names=>names.split(' ').map(n=>file('web/'+n+'.js','utf8')).join('\n');
 const worklet=scripts('mixer worklet');
-const body=scripts('ram hardware engine mixer audio menu console controls main');
+const body=scripts('ram hardware engine mixer audio menu gamepad console controls main');
 const js="(function(){'use strict';\nconst FILES="+JSON.stringify(files)+";\nconst WORKLET="+JSON.stringify(worklet)+";\n"+body+"\n})();";
 const notice='<!-- C64 and SID cores from https://github.com/floooh/chips\n'+file('hardware/vendor/LICENSE','utf8')+'--> ';
 const html=file('web/template.html','utf8').replace('<head>','<head>\n'+notice).replace('/*STYLE*/',()=>file('web/monitor.css','utf8')).replace('/*SCRIPTS*/',()=>js);

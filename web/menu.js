@@ -161,9 +161,9 @@ class DisplayMenu {
     if(this.page==='help'){
       const help=state.mobile?[
         ['BEWEGEN','LINKS ZIEHEN'],['ZIELEN','RECHTS'],['FEUERN','ZIELKREIS'],['SPRUNG','PFEIL'],
-        ['WAFFE','WECHSEL'],['PAUSE','II'],['TON','SOUND'],['BILD','FULL']
+        ['WAFFE','PFEILPAAR'],['PAUSE','II'],['TON','SOUND'],['BILD','FULL']
       ]:[
-        ['LAUFEN','W A S D'],['ZIELEN','MAUS / ^v<>'],['FEUERN','KLICK / STRG'],
+        ['LAUFEN','W A S D'],['ZIELEN','MAUS / ^v<>'],['FEUERN','KLICK / X'],
         ['SPRUNG','LEERTASTE'],['WAFFEN','1-4 / RAD'],['PUNKTE','TAB'],['PAUSE','ESC / P'],
         ['TON / CRT','M / C'],['VOLLBILD','F']
       ];
