@@ -49,7 +49,7 @@ class Joypad {
     else if(hit(0)||hit(9))app.activate();
     else if(hit(12))app.row(-1);
     else if(hit(13))app.row(1);
-    else if(app.menu.selected?.values&&(hit(14)||hit(15)))app.activate(hit(14)?-1:1);
+    else if((app.menu.selected?.values||app.menu.selected?.key==='track')&&(hit(14)||hit(15)))app.activate(hit(14)?-1:1);
   }
   poll(app){
     if(this.blocked)return;

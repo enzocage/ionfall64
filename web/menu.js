@@ -78,17 +78,24 @@ class DisplayMenu {
       break;
     case 'options':{
       const yes=['AUS','EIN'],number=[0,1,2,3,4,5,6,7,8,9,10];
-      row(31,16,'MUSIK','music',number);
-      row(47,16,'EFFEKTE','effects',number);
-      row(63,16,'MAUS','sense',number,1);
-      row(79,16,'Y UMKEHREN','invert',yes);
-      row(95,16,'ZIELHILFE','assist',yes);
-      row(111,16,'RoHRE','crt',yes);
-      row(127,16,'LOADER','boot',['EINMAL','IMMER','AUS']);
-      row(143,16,'SUNRIDERS','logo',['1 ZEILE','2 ZEILEN']);
+      row(29,15,'MUSIK','music',number);
+      row(44,15,'EFFEKTE','effects',number);
+      row(59,15,'MAUS','sense',number,1);
+      row(74,15,'Y UMKEHREN','invert',yes);
+      row(89,15,'ZIELHILFE','assist',yes);
+      row(104,15,'RoHRE','crt',yes);
+      row(119,15,'LOADER','boot',['EINMAL','IMMER','AUS']);
+      row(134,15,'SUNRIDERS','logo',['1 ZEILE','2 ZEILEN']);
+      row(149,15,'SID-STUDIO','studio');
       row(165,15,'ZURuCK','back');
       break;
     }
+    case 'studio':
+      row(122,15,'SID LADEN','sid');
+      row(137,15,'TITEL','track');
+      row(152,15,'NULL ORBIT','resetSong');
+      row(167,15,'ZURuCK','back');
+      break;
     case 'help': case 'rules':
       row(156,15,name==='help'?'SPIELREGELN':'STEUERUNG',name==='help'?'rules':'help');
       row(171,15,'ZURuCK','back');
@@ -156,9 +163,25 @@ class DisplayMenu {
       this.title(time);
       return this.buf;
     }
-    this.header(({options:'OPTIONEN',setup:'ARENA',pause:'PAUSE',help:'STEUERUNG',
+    this.header(({studio:'SID-STUDIO',options:'OPTIONEN',setup:'ARENA',pause:'PAUSE',help:'STEUERUNG',
       rules:'SPIELREGELN',result:summary?.[1]===0?'SIEG!':'RUNDE VORBEI'})[this.page]);
-    if(this.page==='help'){
+    if(this.page==='studio'){
+      const addr=state.pc.e.counter().toString(16).padStart(4,'0').toUpperCase();
+      this.text(9,32,'6510  $'+addr,15);
+      this.text(100,32,'RAM 8 GIB',15);
+      this.text(9,44,'VIC-II',14);
+      this.text(68,44,state.fps?'SPIEL  '+state.fps+' FPS':'PAL  /  120 HZ',14);
+      for(let i=0;i<4;i++){
+        const y=58+i*11;
+        this.text(9,y,['$D400','$D420','$D440','$D460'][i],3);
+        const n=Math.min(21,Math.round(43*Math.sqrt(state.audio.meters[i])));
+        for(let k=0;k<21;k++){
+          this.rect(48+k*5,y,4,7,k>=n?11:k<13?5:k<17?13:k<20?7:10);
+        }
+      }
+      const error=state.songError&&time<state.errorUntil;
+      this.center(108,error?state.songError:state.song?.title||'NULL ORBIT',error?10:1);
+    }else if(this.page==='help'){
       const help=state.mobile?[
         ['BEWEGEN','LINKS ZIEHEN'],['ZIELEN','RECHTS'],['FEUERN','ZIELKREIS'],['SPRUNG','PFEIL'],
         ['WAFFE','PFEILPAAR'],['PAUSE','II'],['TON','SOUND'],['BILD','FULL']
@@ -198,6 +221,13 @@ class DisplayMenu {
       if(key!=='bots'||cfg.mode!==1){
         this.text(16,py,label,hot?7:15,single?2:1);
       }
+      if(key==='track'){
+        const val=state.song?state.song.track+'/'+state.song.count:'1/1';
+        this.text(146-6*val.length,py,val,hot?7:3);
+        if(hot){
+          this.text(138-6*val.length,py,'<',7);this.text(148,py,'>',7);
+        }
+      }
       if(values){
         const val=''+values[cfg[key]];
         this.text(146-6*val.length,py,val,hot?7:3);
@@ -210,7 +240,7 @@ class DisplayMenu {
       this.text(16,80,'BOTS',12); this.text(134,80,'1',12);
     }
     this.rect(4,186,152,1,6);
-    this.center(190,this.selected?.values?'<> aNDERN    ESC ZURuCK':'^v WAHL   RETURN OK',14);
+    this.center(190,(this.selected?.values||this.selected?.key==='track')?'<> aNDERN    ESC ZURuCK':'^v WAHL   RETURN OK',14);
     return this.buf;
   }
 }

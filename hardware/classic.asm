@@ -1,7 +1,11 @@
 ; Native PAL edition. All work after SYS 2061 takes place on a stock 6510.
 ; Space or joystick 2 fire alternates between the cover and both logos.
+.weak
+soundfile = 0
+.endweak
 * = $3400
 native_start
+.if !soundfile
         lda #0
         sta $02a2
         sta $d01a
@@ -13,6 +17,7 @@ native_start
         sta $fffb
         lda #2
         sta $02a0
+.endif
         lda #0
         ldx #24
 sidzero sta $d400,x
@@ -37,6 +42,7 @@ sidzero sta $d400,x
         lda #>sequence
         sta $f7
         rts
+.if !soundfile
 no_nmi  rti
 
 ; Read port 2 and space with no dependency on the KERNAL.
@@ -93,6 +99,7 @@ nextbeat
         jsr tune
         inc $02a5
         jmp pressed
+.endif
 
 ; Each row uses eight bytes. Cycle through six register sets per row.
 tune    ldx tick
@@ -193,12 +200,16 @@ drumsr   = drumlo+96
 cutofflo = drumlo+120
 cutoffhi = drumlo+126
 basspw   = drumlo+132
+.if !soundfile
 * = $4000
 .binary "../build/classic.koala", 9000, 1000
 * = $4400
 .binary "../build/classic.koala", 8000, 1000
+.endif
 * = $5000
 sequence .binary "../build/classic.rows"
 seq_end
+.if !soundfile
 * = $6000
 .binary "../build/classic.koala", 0, 8000
+.endif

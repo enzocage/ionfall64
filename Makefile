@@ -8,7 +8,7 @@ build dist:
 	mkdir -p $@
 build/c64.wasm: hardware/machine.c $(CHIPS) | build
 	$(CC) $(CFLAGS) $< -o $@
-build/sid.wasm: hardware/audio.c $(CHIPS) | build
+build/sid.wasm: hardware/audio.c hardware/psid.h $(CHIPS) | build
 	$(CC) $(CFLAGS) $< -o $@
 build/game.wasm: $(wildcard *.blood) package.lock | build
 	blood build ionfall64 --target wasm32-unknown-unknown --emit cdylib --release -o $@
@@ -31,16 +31,24 @@ check: classic build/c64.wasm build/boot.rom build/ionfall.prg build/chargen.bin
 	node tests/pad.mjs
 	node tests/classic.mjs
 	node tests/sound.mjs
+	node tests/psid.mjs
 dist/index.html: $(wildcard web/*) hardware/vendor/LICENSE tools/build.mjs build/game.wasm build/c64.wasm build/sid.wasm build/boot.rom build/ionfall.prg build/driver.bin build/atlas.bin build/cover.bin build/chargen.bin | dist
 	node tools/build.mjs
 serve: all
 	python3 -m http.server 3000 --bind 0.0.0.0 --directory dist
 
 .PHONY: classic
-classic: dist/ionfall64.d64
+classic: dist/ionfall64.d64 dist/null-orbit.sid
 build/classic.koala build/classic.rows build/classic.tables &: tools/classic.mjs web/menu.js web/engine.js build/game.wasm build/cover.bin build/atlas.bin
 	node tools/classic.mjs
 dist/ionfall64.prg: hardware/ionfall.asm hardware/classic.asm $(wildcard assets/sr*) build/classic.koala build/classic.rows build/classic.tables | dist
 	64tass -a -B -D native=1 -o $@ hardware/ionfall.asm
 dist/ionfall64.d64: tools/disk.py dist/ionfall64.prg
 	python3 tools/disk.py
+build/song.prg build/sid.labels &: hardware/classic.asm build/classic.rows build/classic.tables
+	64tass -a -B -D soundfile=1 -l build/sid.labels -o build/song.prg hardware/classic.asm
+dist/null-orbit.sid: tools/sid.mjs build/song.prg build/sid.labels | dist
+	node tools/sid.mjs
+
+test: all check
+	python3 tests/offline.py

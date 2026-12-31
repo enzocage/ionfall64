@@ -17,8 +17,28 @@ class SidRack {
     this.music=.48;
     this.fx=.78;
     this.flip=0;
+    this.song=null;
+    this.probe=false;
+    this.untilMeter=0;
+    this.report=null;
+    this.rate=rate;
+  }
+  select(song){
+    this.song=song;
+    if(song) {
+      const mem=new Uint8Array(this.s.memory.buffer,this.s.song_memory(),65536);
+      mem.fill(0);
+      mem.set(song.memory,song.load);
+      const cia=(song.speed>>>Math.min(31,song.track-1))&1;
+      this.s.song_start(song.init,song.play,song.track-1,cia?1:song.ntsc?2:0,song.second);
+    }else{
+      this.frame=0;
+      this.s.song_start(0,0,0,0,0);
+    }
   }
   message(data) {
+    if('probe' in data)this.probe=!!data.probe;
+    if('song' in data)this.select(data.song);
     if(data.mix) {
       this.music=data.mix[0];
       this.fx=data.mix[1];
@@ -48,13 +68,15 @@ class SidRack {
     }
   }
   pump() {
-    this.b.ion_score(this.frame,this.ptr,64);
+    if(!this.song)this.b.ion_score(this.frame,this.ptr,64);
 
     for(let i=0;i<2;i++){
       const slot=this.slots[i];
       if(slot.age<=200) {
         this.b.ion_effect(slot.id,slot.age,slot.gain,this.ptr+64+32*i,32);
         slot.age++;
+      } else if(this.song) {
+        this.block.fill(0,64+32*i,96+32*i);
       } else {
         this.b.ion_pad(this.frame,i,this.ptr+64+32*i,32);
         const j=64+32*i+24;
@@ -67,6 +89,14 @@ class SidRack {
     this.s.latch();
   }
   fill(left,right) {
+    if(this.song&&this.s.song_state()<0){
+      this.select(null);
+      this.report?.({error:'PSID TIMEOUT'});
+    }
+    if(this.probe&&(this.untilMeter-=left.length)<=0){
+      this.untilMeter=this.rate/18;
+      this.report?.({levels:[0,1,2,3].map(i=>this.s.meter(i))});
+    }
     let pos=0;
     while(pos<left.length){
       if(this.remain<1) {

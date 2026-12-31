@@ -1,0 +1,20 @@
+import {readFileSync as file,writeFileSync as save} from 'node:fs';
+const symbols=file('build/sid.labels','utf8');
+const address=name=>{
+  const hit=symbols.split('\n').find(line=>line.split(/\s/)[0]===name);
+  if(!hit)throw Error('Missing SID label '+name);
+  return parseInt(hit.split('$')[1],16);
+};
+const header=Buffer.alloc(124);
+header.write('PSID');
+header.writeUInt16BE(2,4);
+header.writeUInt16BE(header.length,6);
+header.writeUInt16BE(address('native_start'),10);
+header.writeUInt16BE(address('tune'),12);
+header.writeUInt16BE(1,14);
+header.writeUInt16BE(1,16);
+header.write('Null Orbit',22);
+header.write('IONFALL 64',54);
+header.write('PAL 6581',86);
+header.writeUInt16BE(0x14,118);
+save('dist/null-orbit.sid',Buffer.concat([header,file('build/song.prg')]));

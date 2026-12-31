@@ -3,7 +3,7 @@ const COLORS=[0x000000,0xffffff,0x813338,0x75cec8,0x8e3c97,0x56ac4d,0x2e2c9b,0xe
               0x8e5029,0x553800,0xc46c71,0x4a4a4a,0x7b7b7b,0xa9ff9f,0x706deb,0xb2b2b2];
 const PALETTE=Uint32Array.from(COLORS,c=>0xff000000|((c&255)<<16)|(c&0xff00)|(c>>>16));
 const PAL_TIME=1000*312*63/985248,TICK=1000/120;
-const labels={title:'Ionfall 64',setup:'Arena',play:'Spiel',pause:'Pause',help:'Steuerung',
+const labels={studio:'SID-Studio',title:'Ionfall 64',setup:'Arena',play:'Spiel',pause:'Pause',help:'Steuerung',
   rules:'Spielregeln',options:'Optionen',result:'Ergebnis',boot:'C64 wird geladen',replay:'Replay',off:'Aus'};
 
 class Console64 {
@@ -18,7 +18,13 @@ class Console64 {
     this.cfg=preferences();
     this.keys=new Set();this.pad=new Joypad();
     this.last=0;this.lastDraw=0;this.acc=0;
-    this.playedIntro=false;this.ready=false;
+    this.playedIntro=false;this.song=null;
+    this.songError='';this.errorUntil=0;
+    this.fps=0;this.samples=0;this.renderTime=0;
+    this.audio.onError=error=>{
+      this.song=null;
+      this.songIssue(error);
+    };
     this.summary=null;this.animation=0;
     this.pc.fastStart();
     this.switchTo('title');
@@ -32,6 +38,7 @@ class Console64 {
     $('stick').firstElementChild.style.transform='';
   }
   switchTo(state,back='title',option=0){
+    if(this.state==='studio'||state==='studio')this.audio.post({probe:state==='studio'});
     this.state=state;
     this.acc=0; this.lastDraw=0;
     this.clear();
@@ -48,8 +55,36 @@ class Console64 {
   }
   announce(){
     const row=this.menu.selected;
-    const message=labels[this.state]+(this.menu.page===this.state&&row?' · '+row.label.replaceAll('a','Ä').replaceAll('u','Ü').replaceAll('o','Ö')+(row.values?' '+row.values[this.cfg[row.key]]:''):'');
+    let message=labels[this.state]+(this.menu.page===this.state&&row?' · '+row.label.replaceAll('a','Ä').replaceAll('u','Ü').replaceAll('o','Ö')+(row.values?' '+row.values[this.cfg[row.key]]:''):'');
+    if(this.state==='studio'){
+      if(this.songError&&performance.now()<this.errorUntil)message+=' · '+this.songError;
+      else message+=' · '+(this.song?this.song.title+' '+this.song.track+' / '+this.song.count:'Null Orbit');
+    }
     $('announce').textContent=message;
+  }
+  studio(){
+    if(this.state==='studio'){this.back();return;}
+    if(this.state==='replay'||this.state==='play')this.pause();
+    this.studioParent=[this.state,this.menu.back,this.menu.index];
+    this.switchTo('studio');
+  }
+  songIssue(error){
+    this.songError=error;
+    this.errorUntil=performance.now()+3600;
+    this.dirty=true;this.announce();
+  }
+  chooseSong(song){
+    this.song=song;
+    this.songError='';
+    this.audio.post({song});
+    this.dirty=true;this.announce();
+  }
+  async openSong(file){
+    if(!file)return;
+    try{
+      if(file.size>0x10100)throw Error('DATEIGRoSSE');
+      this.chooseSong(parseSid(new Uint8Array(await file.arrayBuffer())));
+    }catch(error){this.songIssue(error.message.length>23?'LESEFEHLER':error.message);}
   }
   apply(){
     savePreferences(this.cfg);
@@ -121,6 +156,7 @@ class Console64 {
   back(){
     const page=this.state;
     if(page==='off')return;
+    if(page==='studio'){this.switchTo(...this.studioParent);return;}
     if(page==='play'||page==='replay'){this.pause();return;}
     if(page==='pause'){this.resume();return;}
     if(page==='boot'){
@@ -144,6 +180,11 @@ class Console64 {
   activate(dir=1){
     const row=this.menu.selected;
     if(!row)return;
+    if(row.key==='track'){
+      if(this.song)this.song.track=1+(this.song.track-1+dir+this.song.count)%this.song.count;
+      this.chooseSong(this.song);
+      return;
+    }
     if(row.values) {
       this.menu.change(this.cfg,dir);
       this.apply();
@@ -152,6 +193,9 @@ class Console64 {
     }
     this.audio.event(18);
     switch(row.key){
+      case 'sid':$('sidFile').click();break;
+      case 'resetSong':this.chooseSong(null);break;
+      case 'studio':this.studio();break;
       case 'play':this.begin();break;
       case 'restart':this.begin(true);break;
       case 'resume':this.resume();break;
@@ -246,6 +290,12 @@ class Console64 {
     this.pc.dma(this.game.draw((table?1:0)|(watching?2:0)));
     this.pc.e.paint();
     this.screenUpdate();
+    this.samples++;
+    if(this.lastDraw>0)this.renderTime+=now-this.lastDraw;
+    if(this.renderTime>=600){
+      this.fps=Math.round(1000*(this.samples-1)/this.renderTime);
+      this.samples=1;this.renderTime=0;
+    }
     this.lastDraw=now;this.dirty=false;
     if(watching&&(winner>=0||this.cursor>=this.memory.count))this.switchTo('result');
     else if(!watching&&winner>=0)this.finish();

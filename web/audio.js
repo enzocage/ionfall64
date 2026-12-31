@@ -5,6 +5,11 @@ class Speakers {
     this.ctx=null;
     this.failed=false;
     this.pending=[];
+    this.meters=[0,0,0,0];
+  }
+  receive(data){
+    if(data.levels)this.meters=data.levels;
+    if(data.error)this.onError?.(data.error);
   }
   async open(){
     if(this.failed)return;
@@ -21,12 +26,15 @@ class Speakers {
           await ctx.audioWorklet.addModule(url);
           this.node=new AudioWorkletNode(ctx,'quad-sid',{numberOfInputs:0,numberOfOutputs:1,
             outputChannelCount:[2],processorOptions:this.args});
+          this.node.port.onmessage=e=>this.receive(e.data);
+          this.node.onprocessorerror=()=>this.onError?.('SID FEHLER');
           this.send=msg=>this.node.port.postMessage(msg);
         }catch(error){console.warn('AudioWorklet',error);}
         finally{URL.revokeObjectURL(url);}
       }
       if(!this.node){
         const rack=new SidRack(this.args.game,this.args.board,this.args.driver,ctx.sampleRate);
+        rack.report=data=>this.receive(data);
         this.node=ctx.createScriptProcessor(1024,0,2);
         this.node.onaudioprocess=e=>rack.fill(e.outputBuffer.getChannelData(0),e.outputBuffer.getChannelData(1));
         this.send=msg=>rack.message(msg);

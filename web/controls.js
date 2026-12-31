@@ -27,6 +27,10 @@ function controls(app){
   });
   click('leave',fullscreen);click('power',()=>app.power());click('sound',audible);click('crt',scan);click('full',fullscreen);
   click('menu',()=>app.state==='title'?app.switchTo('options'):app.back());
+  on($('sidFile'),'change',e=>{
+    app.openSong(e.target.files[0]);
+    e.target.value='';
+  });
   on(window,'blur',()=>{app.clear();app.pause();});
   on(document,'visibilitychange',()=>{
     if(document.hidden){app.clear();app.pause();app.audio.levels(app.cfg,false,true);}
@@ -37,7 +41,7 @@ function controls(app){
     if(document.activeElement?.tagName==='BUTTON'&&(e.code==='Enter'||e.code==='Space'))return;
     const k=e.code;
     if(k==='Tab'&&app.state!=='play'&&app.state!=='replay')return;
-    if(!/^(Key[WASDPCFMXQE]|ControlLeft|ControlRight|Digit[1-4]|Numpad[1-4]|F1|Arrow\w+|Enter|Space|Escape|Tab|Backspace)$/.test(k))return;
+    if(!/^(Key[WASDPCFMXQE]|ControlLeft|ControlRight|Digit[1-4]|Numpad[1-4]|F1|F3|Arrow\w+|Enter|Space|Escape|Tab|Backspace)$/.test(k))return;
     e.preventDefault();
     if(e.repeat)return;
     enable();
@@ -51,6 +55,7 @@ function controls(app){
       return;
     }
     if(app.state==='boot'){if(k==='Space'||k==='Enter')app.skip();return;}
+    if(k==='F3'){app.studio();return;}
     if(k==='KeyP'&&(app.state==='play'||app.state==='pause'||app.state==='replay')){
       app.back();return;
     }
@@ -71,7 +76,7 @@ function controls(app){
     if(['ArrowDown','KeyS'].includes(k))app.row(1);
     else if(['ArrowUp','KeyW'].includes(k))app.row(-1);
     else if(k==='Enter'||k==='Space')app.activate();
-    else if(app.menu.selected?.values){
+    else if(app.menu.selected?.values||app.menu.selected?.key==='track'){
       if(k==='ArrowRight'||k==='KeyD')app.activate(1);
       if(k==='ArrowLeft'||k==='KeyA')app.activate(-1);
     }
@@ -117,7 +122,7 @@ function controls(app){
       return;
     }
     app.menu.index=i;
-    app.activate(x<102&&app.menu.selected.values?-1:1);
+    app.activate(x<102&&(app.menu.selected.values||app.menu.selected.key==='track')?-1:1);
   });
   on(window,'pointerdown',e=>{
     if(e.pointerType!=='touch'||app.state!=='play'||e.target===screen||
