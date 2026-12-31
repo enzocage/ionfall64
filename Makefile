@@ -20,3 +20,11 @@ build/chargen.bin: tools/charset.py | build
 	python3 $<
 build/atlas.bin: tools/art.mjs tools/pixels.mjs tools/glyphs.mjs tools/world.mjs tools/sprites.mjs | build
 	node tools/art.mjs
+build/driver.bin: hardware/driver.asm | build
+	64tass -a -B -b -o $@ $<
+check: build/c64.wasm build/boot.rom build/ionfall.prg build/chargen.bin build/game.wasm build/atlas.bin build/sid.wasm build/driver.bin
+	blood check
+	blood lint
+	blood test
+	node tests/hardware.mjs
+	node tests/sound.mjs

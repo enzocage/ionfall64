@@ -1,0 +1,182 @@
+namespace ionfall64
+
+// "Null Orbit" — original 4-SID score. The tracker runs at 200 Hz, with
+// a 24-tick sixteenth. Frequency words assume a 985248 Hz PAL oscillator.
+priv const TRI: u8 = 0x10
+priv const SAW: u8 = 0x20
+priv const PULSE: u8 = 0x40
+priv const NOISE: u8 = 0x80
+
+priv fn note(number: i32) -> f32 {
+    440.0f32 * ((number.to_f32() - 69.0) / 12.0).exp2()
+}
+
+priv fn voice(mut reg: [u8], offset: u64, hz: f32, width: f32, wave: u8, gate: bool, ad: u8, sr: u8) {
+    let freq = (hz * (16777216.0 / 985248.0)).clamp(0.0, 65535.0).to_u32()
+    let duty = width.clamp(1.0, 4095.0).to_u32()
+    reg[offset] = (freq & 255).to_u8()
+    reg[offset + 1] = (freq >> 8).to_u8()
+    reg[offset + 2] = (duty & 255).to_u8()
+    reg[offset + 3] = (duty >> 8).to_u8()
+    reg[offset + 4] = if gate { wave | 1 } else { wave }
+    reg[offset + 5] = ad
+    reg[offset + 6] = sr
+}
+
+priv fn filter_sid(mut regs: [u8], bank: u64, cutoff: u32, route: u8, volume: u8) {
+    regs[bank + 21] = (cutoff & 7).to_u8()
+    regs[bank + 22] = ((cutoff >> 3) & 255).to_u8()
+    regs[bank + 23] = route
+    regs[bank + 24] = 0x10 | (volume & 15)
+}
+
+priv fn bass_note(bar: u64) -> i32 {
+    let sequence: [i32; 16] = [31,31,34,29, 31,38,39,34, 36,32,31,29, 34,29,36,38]
+    sequence[bar % 16]
+}
+
+priv fn melody(index: u64, alt: bool) -> i32 {
+    let riff: [i32; 32] = [
+        67, 0,74,72, 0,70, 0,62, 65, 0,67, 0,72,70,65, 0,
+        62,65, 0,70, 0,74,77,74, 72, 0,69,67,65, 0,60, 0
+    ]
+    let answer: [i32; 32] = [
+        72, 0, 0,67,70, 0,75, 0, 68, 0,67,65,63, 0, 0,60,
+        62, 0,70, 0, 0,67,69,70, 69,65, 0,60,65, 0,69, 0
+    ]
+    if alt { answer[index % 32] } else { riff[index % 32] }
+}
+
+@export("ion_score")
+pub fn score(tick_count: u32, mut regs: [u8]) {
+    if regs.len() < 64 { return }
+    let time = (tick_count % 12288).to_u64()
+    let bar = time / 384
+    let row = time / 24
+    let step = row % 16
+    let t = time % 24
+    let beat = time % 96
+    let lead_step = time / 48
+    let alt = bar % 8 >= 4
+    let root = bass_note(bar)
+    let minor = root == 31 || root == 36 || root == 38
+    let third: i32 = if minor { 3 } else { 4 }
+    let pulse = (time.to_f32() * 0.035).sin()
+    let climb: [i32; 16] = [0,0,12,0, 7,0,12,7, 0,12,0,0, 7,12,0,7]
+    let low = if bar % 4 == 3 && step > 11 { root + 12 - (step.to_i32() - 12) * 2 } else { root + climb[step] }
+    let length: u64 = if step == 0 || step == 8 { 21 } else if step % 2 == 1 { 9 } else { 15 }
+    voice(mut regs, 0, note(low), 1520.0 + 625.0 * pulse, if bar < 16 { PULSE } else { SAW },
+        t < length && (step != 1 || bar % 2 == 1), 0x04, 0x93)
+
+    let n = melody(lead_step, alt)
+    let active = (bar % 16 >= 2 && bar % 16 < 14) || bar >= 30
+    let bend = (time.to_f32() * 0.176).sin() * 0.005
+    let octave: i32 = if bar % 16 >= 10 { -12 } else { 0 }
+    voice(mut regs, 7, note(n + octave) * (1.0 + bend), 1200.0 + pulse * 500.0, PULSE,
+        active && n != 0 && time % 48 < 37, 0x16, 0x76)
+
+    let kick = beat.to_f32()
+    let skip = bar % 8 == 7 && step >= 12
+    voice(mut regs, 14, 43.0 + 180.0 * (-kick * 0.17).exp(), 2048.0, TRI,
+        !skip && beat < 23, 0x04, 0xb4)
+
+    let arp: [i32; 8] = [0,7,third,12, 7,third,0,7]
+    let chord = root + 24 + arp[(time / 8 + row / 4) % 8]
+    voice(mut regs, 32, note(chord), 760.0 + (time.to_f32() * 0.022).cos() * 420.0,
+        PULSE, t < 18 && step != 4 && step != 12 && (bar < 24 || step % 2 == 0), 0x14, 0x54)
+    let echo = melody((time + 12288 - 72) / 48, alt)
+    if active && echo != 0 {
+        voice(mut regs, 39, note(echo + octave) * 1.004, 2048.0, TRI, time % 48 >= 24 || time % 48 < 6, 0x34, 0x55)
+    } else {
+        voice(mut regs, 39, note(root + 12) * 0.996, 2090.0, TRI, t < 17 && step % 2 == 0, 0x05, 0x74)
+    }
+    let snare = step == 4 || step == 12 || skip
+    let pop = t.to_f32()
+    let hz = if snare { 740.0 + 1240.0 * (-pop * 0.12).exp() } else { 3470.0 }
+    voice(mut regs, 46, hz, 1.0, NOISE, if snare { t < 12 } else { step % 2 == 0 && t < 3 },
+        if snare { 0x03 } else { 0x01 }, if snare { 0x64 } else { 0x21 })
+    filter_sid(mut regs, 0, 195 + (22 - std.num.min(t, 22)).to_u32() * 9, 0x73, 15)
+    filter_sid(mut regs, 32, 180 + (48 - time % 48).to_u32() * 4, 0x61, 13)
+}
+
+// A sound occupies one complete SID. Noise transient, pitched body and
+// resonant tail are clocked separately, then passed through the chip filter.
+@export("ion_effect")
+pub fn effect(id: u32, age: u32, gain: f32, mut reg: [u8]) {
+    if reg.len() < 32 { return }
+    let t = age.to_f32()
+    let vol = (gain * 15.0).round().clamp(0.0, 15.0).to_u8()
+    let play = age > 0 && id > 0
+    let pitch: f32 = 95.0
+    let slope: f32 = -0.07
+    let noisetone: f32 = 1820.0
+    let duration: u32 = 13
+    let crack: u32 = 5
+    let wave: u8 = SAW
+    let cutoff: u32 = 470
+    let release: u8 = 0x64
+    let ring = false
+    match id {
+        1 => { pitch = 820.0; slope = -0.23; wave = PULSE; duration = 9; crack = 3; cutoff = 850 }
+        2 => { pitch = 165.0; slope = -0.09; noisetone = 3250.0; crack = 24; duration = 18; release = 0xa6 }
+        3 => { pitch = 76.0; slope = 0.022; noisetone = 970.0; crack = 45; duration = 42; release = 0x76 }
+        4 => { pitch = 2600.0; slope = -0.059; wave = PULSE; crack = 2; duration = 40; cutoff = 1120; ring = true }
+        5 | 11 => { pitch = 126.0; slope = -0.038; crack = 61; duration = 52; noisetone = 860.0; cutoff = 210; release = 0xa8 }
+        6 => { pitch = 1440.0; slope = -0.13; duration = 7; wave = TRI; crack = 1 }
+        7 => { pitch = 120.0; slope = 0.041; wave = TRI; crack = 6; duration = 19 }
+        8 => { pitch = 58.0; slope = -0.014; wave = TRI; crack = 6; duration = 7; cutoff = 104 }
+        9 => { pitch = 95.0; slope = 0.035; wave = PULSE; crack = 17; duration = 65; ring = true }
+        10 => { pitch = 244.0; slope = -0.051; noisetone = 400.0; duration = 24; crack = 10; cutoff = 128 }
+        12 => { pitch = if age < 18 { 392.0 } else { 587.3 }; slope = 0.0; duration = 45; wave = TRI; crack = 1; ring = true }
+        13 => { pitch = 850.0; slope = -0.018; noisetone = 1550.0; duration = 47; crack = 24; wave = TRI; ring = true }
+        14 | 15 => {
+            pitch = if age < 9 { 440.0 } else if age < 17 { 659.3 } else { 880.0 }
+            wave = PULSE
+            crack = 1
+            slope = 0.0
+            duration = if id == 15 { 70 } else { 30 }
+            ring = id == 15
+        }
+        16 => { pitch = if age < 6 { 160.0 } else { 360.0 }; slope = 0.0; duration = 12; crack = 4 }
+        17 => { pitch = 598.0; slope = -0.008; wave = TRI; duration = 9; crack = 1 }
+        18 => { pitch = if age < 12 { 293.66 } else { 440.0 }; slope = 0.0; wave = PULSE; duration = 28; crack = 0 }
+        19 => { pitch = 174.0; slope = -0.02; crack = 3; duration = 19; wave = TRI }
+        20 => { pitch = if age < 14 { 392.0 } else if age < 32 { 587.3 } else { 784.0 }; slope = 0.0; duration = 85; wave = PULSE; crack = 2; ring = true }
+        21 => { pitch = 104.0; slope = -0.011; duration = 73; wave = SAW; crack = 18 }
+        22 => { pitch = 88.0; slope = -0.026; duration = 6; crack = 7; cutoff = 285 }
+        _ => {}
+    }
+    let hz = (pitch * (slope * t.min(90.0)).exp()).clamp(28.0, 3470.0)
+    voice(mut reg, 0, hz, 850.0 + t.min(90.0) * 22.0, wave, play && age < duration, 0x04, release)
+    voice(mut reg, 7, noisetone * (-t * 0.026).exp(), 1.0, NOISE, play && age < crack, 0x04, release)
+    voice(mut reg, 14, hz * if ring { 1.508 } else { 0.5 }, 2048.0, TRI,
+        play && age < (duration + 3) && (ring || id <= 5 || id == 11), 0x05, 0x96)
+    filter_sid(mut reg, 0, cutoff + (45 - std.num.min(age, 45)) * 4, 0x53, vol)
+}
+
+// When a positional effect relinquishes its SID, let that side play quiet
+// sustained thirds, an off-beat shimmer and a long triangle response.
+@export("ion_pad")
+pub fn pad(tick_count: u32, side: u32, mut reg: [u8]) {
+    if reg.len() < 32 { return }
+    let time = (tick_count % 12288).to_u64()
+    let bar = time / 384
+    let row = time / 24
+    let root = bass_note(bar)
+    let minor = root == 31 || root == 36 || root == 38
+    let third: i32 = if minor { 3 } else { 4 }
+    let offset: i32 = if side == 0 { third } else { 7 }
+    let t = time % 384
+    let width = (time.to_f32() * 0.008).sin() * 860.0
+    let vibrato = (time.to_f32() * 0.12).sin() * 0.005
+    voice(mut reg, 0, note(root + 12 + offset), 1920.0 + width, SAW, t < 340, 0x97, 0x8a)
+    voice(mut reg, 7, note(root + 24 + offset) * (1.0 + vibrato), 1920.0 - width, PULSE,
+        t < 354 && bar % 8 > 0, 0x98, 0x59)
+    if side == 1 {
+        let late = melody((time + 12288 - 144) / 48, bar % 8 >= 4)
+        voice(mut reg, 14, note(late) * 0.994, 2048.0, TRI, time % 48 < 32 && late != 0 && bar % 16 > 2, 0x15, 0x36)
+    } else {
+        voice(mut reg, 14, 3460.0, 1.0, NOISE, row % 2 == 1 && time % 24 < 3, 0x01, 0x22)
+    }
+    filter_sid(mut reg, 0, 165 + (t / 4).to_u32(), 0x33, if side == 0 { 4 } else { 7 })
+}
