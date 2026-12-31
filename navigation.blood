@@ -128,11 +128,23 @@ priv fn waypoint(mut nav: Routes, start: math.Vec3, end: math.Vec3) -> math.Vec3
 // friction and weapon impulses still apply to every fighter.
 priv fn safe_deck(a: Arena, p: math.Vec3) -> bool {
     let q = p.add(math.Vec3.Y.scale(0.42))
-    floor_at(a, q) >= 0.0
+    let y = floor_at(a, q)
+    if a.mesh.active {
+        if y < a.mesh.bottom || y < p.y - 14.0 { return false }
+        let foot = math.Vec3.new(p.x, y, p.z)
+        for danger in a.mesh.danger {
+            if overlaps(foot, danger.bounds, RADIUS, HEIGHT) { return false }
+        }
+        return true
+    }
+    y >= 0.0
 }
 
 priv fn dodge(a: Arena, f: Fighter, dir: math.Vec3) -> math.Vec3 {
-    if !f.ground || (!a.open && a.theme != 5) { return dir }
+    if !f.ground { return dir }
+    if a.mesh.active {
+        if a.mesh.danger.len() == 0 { return dir }
+    } else if !a.open && a.theme != 5 { return dir }
     let momentum = math.Vec3.new(f.v.x, 0.0, f.v.z)
     let next = f.p.add(momentum.scale(0.07))
     if safe_deck(a, next.add(dir.scale(0.6))) { return dir }

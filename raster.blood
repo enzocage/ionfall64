@@ -77,6 +77,8 @@ priv struct Vertex {
     z: f32 = 0.0
     u: f32 = 0.0
     v: f32 = 0.0
+    s: f32 = 0.0
+    t: f32 = 0.0
 }
 
 priv fn vertex(cam: Camera, point: math.Vec3, u: f32, v: f32) -> Vertex {
@@ -86,12 +88,13 @@ priv fn vertex(cam: Camera, point: math.Vec3, u: f32, v: f32) -> Vertex {
 
 priv fn project(p: Vertex) -> Vertex {
     let q = 1.0f32 / p.z
-    Vertex { x: 80.0 + p.x * FX * q, y: 88.0 - p.y * FY * q, z: q, u: p.u * q, v: p.v * q }
+    Vertex { x: 80.0 + p.x * FX * q, y: 88.0 - p.y * FY * q, z: q, u: p.u * q, v: p.v * q, s: p.s * q, t: p.t * q }
 }
 
 priv fn blend(a: Vertex, b: Vertex, t: f32) -> Vertex {
     Vertex { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t,
-        z: a.z + (b.z - a.z) * t, u: a.u + (b.u - a.u) * t, v: a.v + (b.v - a.v) * t }
+        z: a.z + (b.z - a.z) * t, u: a.u + (b.u - a.u) * t, v: a.v + (b.v - a.v) * t,
+        s: a.s + (b.s - a.s) * t, t: a.t + (b.t - a.t) * t }
 }
 
 priv const DARK: [u8; 16] = [0, 15, 9, 14, 6, 11, 0, 8, 9, 0, 2, 0, 11, 5, 6, 12]
@@ -245,9 +248,10 @@ priv fn sky(mut r: Raster, cam: Camera, theme: u32) {
 
 priv fn world(mut r: Raster, cam: Camera, a: Arena) {
     sky(mut r, cam, a.theme)
+    if a.mesh.active { draw_mesh(mut r, cam, a.mesh) }
     for b in a.blocks { draw_block(mut r, cam, b) }
     for pad in a.pads {
-        if cam.eye.y < pad.p.y { continue }
+        if a.mesh.active || cam.eye.y < pad.p.y { continue }
         // The chevrons point along the actual horizontal launch vector.
         let dir = math.Vec3.new(pad.kick.x, 0.0, pad.kick.z).normalize_or_zero().scale(2.9)
         let across = math.Vec3.Y.cross(dir)

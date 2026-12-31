@@ -1,0 +1,131 @@
+namespace ionfall64
+
+@derive(Copy)
+priv struct Trace {
+    time: f32 = NOTHING
+    normal: math.Vec3 = math.Vec3.ZERO
+    motor: u64 = 0
+}
+
+priv fn separate(a: Bounds, b: Bounds) -> bool {
+    a.hi.x < b.lo.x || a.lo.x > b.hi.x || a.hi.y < b.lo.y ||
+    a.lo.y > b.hi.y || a.hi.z < b.lo.z || a.lo.z > b.hi.z
+}
+
+// Swept box against a convex brush. A ray uses the original face distances.
+// For a fighter, plane.player includes the support of the standing box.
+// Sliding exactly along a floor must never turn it into a blocking wall.
+priv fn brush_trace(m: Mesh, h: Hull, p: math.Vec3, d: math.Vec3, player: bool, cap: f32) -> Trace {
+    let origin = p.sub(offset(m, h.mover))
+    let entry = -NOTHING
+    let exit = cap
+    let normal = math.Vec3.ZERO
+    for j in h.start..h.end {
+        let q = m.planes[j]
+        let delta = q.normal.dot(origin) - if player { q.player } else { q.dist }
+        let rate = q.normal.dot(d)
+        if delta >= -0.00005 && rate >= -0.0000001 { return Trace {} }
+        if rate < -0.0000001 {
+            let at = -delta / rate
+            if at > entry {
+                entry = at
+                normal = q.normal
+            }
+        } else if rate > 0.0000001 {
+            exit = exit.min(-delta / rate)
+        }
+        if entry > exit { return Trace {} }
+    }
+    if entry < 0.0 && entry * d.length() < -0.002 { return Trace {} }
+    Trace { time: entry.max(0.0), normal, motor: h.mover }
+}
+
+priv fn trace_world(mesh: Mesh, p: math.Vec3, d: math.Vec3, player: bool, length: f32) -> Trace {
+    let hit = Trace { time: length }
+    let segment = Bounds {}
+    if player {
+        let q = p.add(d.scale(length))
+        segment.lo = math.Vec3.new(p.x.min(q.x) - RADIUS, p.y.min(q.y), p.z.min(q.z) - RADIUS)
+        segment.hi = math.Vec3.new(p.x.max(q.x) + RADIUS, p.y.max(q.y) + HEIGHT, p.z.max(q.z) + RADIUS)
+    }
+    let i: u64 = 0
+    while i < mesh.solid.len() {
+        let part = mesh.solid[i]
+        let skip = if player { separate(segment, part.bounds) }
+            else { ray_box(p, d, part.bounds.lo, part.bounds.hi) > hit.time }
+        if skip {
+            i = part.skip
+            continue
+        }
+        for j in part.start..part.end {
+            let h = mesh.hulls[j]
+            if !player && !h.solid { continue }
+            if h.mover == 0 {
+                if player {
+                    if separate(segment, h.bounds) { continue }
+                } else if ray_box(p, d, h.bounds.lo, h.bounds.hi) > hit.time { continue }
+            }
+            let t = brush_trace(mesh, h, p, d, player, hit.time)
+            if t.time < hit.time {
+                hit = t
+                if hit.time <= 0.0 { return hit }
+            }
+        }
+        i += 1
+    }
+    hit
+}
+
+priv fn mesh_floor(mesh: Mesh, p: math.Vec3) -> f32 {
+    let v = trace_world(mesh, p.add(math.Vec3.Y.scale(0.015)), math.Vec3.NEG_Y, false, 128.0)
+    p.y + 0.015 - v.time
+}
+
+priv fn step_over(mesh: Mesh, from: math.Vec3, motion: math.Vec3) -> math.Vec3 {
+    let rise = trace_world(mesh, from, math.Vec3.Y, true, 0.57)
+    let up = from.add(math.Vec3.Y.scale((rise.time - 0.0008).max(0.0)))
+    let hit = trace_world(mesh, up, motion, true, 1.0)
+    if hit.time < 1.0 { return from }
+    let high = up.add(motion)
+    let down = trace_world(mesh, high, math.Vec3.NEG_Y, true, 0.59)
+    if down.normal.y < 0.64 { return from }
+    high.sub(math.Vec3.Y.scale(down.time - 0.0008))
+}
+
+priv fn travel(mut f: Fighter, mesh: Mesh) {
+    let grounded = f.ground
+    f.ground = false
+    f.v.y -= 25.0 * STEP
+    let left = STEP
+    for _ in 0..5u64 {
+        let motion = f.v.scale(left)
+        if motion.length_sq() < 0.00000001 { break }
+        let hit = trace_world(mesh, f.p, motion, true, 1.0)
+        if hit.time >= 1.0 {
+            f.p = f.p.add(motion)
+            break
+        }
+        if grounded && hit.normal.y.abs() < 0.64 {
+            let dest = step_over(mesh, f.p, math.Vec3.new(motion.x, 0.0, motion.z))
+            if dest != f.p {
+                f.p = dest
+                f.ground = true
+                f.v.y = 0.0
+                break
+            }
+        }
+        f.p = f.p.add(motion.scale(hit.time)).add(hit.normal.scale(0.0006))
+        left *= 1.0 - hit.time
+        let inward = f.v.dot(hit.normal)
+        if inward < 0.0 { f.v = f.v.sub(hit.normal.scale(inward)) }
+        if hit.normal.y > 0.64 { f.ground = true }
+    }
+    if grounded && f.v.y <= 0.0 && !f.ground {
+        let down = trace_world(mesh, f.p, math.Vec3.NEG_Y, true, 0.54)
+        if down.normal.y > 0.64 {
+            f.p.y -= down.time - 0.0006
+            f.ground = true
+            f.v.y = 0.0
+        }
+    }
+}

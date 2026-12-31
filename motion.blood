@@ -96,6 +96,7 @@ priv fn ray_box(p: math.Vec3, d: math.Vec3, lo: math.Vec3, hi: math.Vec3) -> f32
 }
 
 priv fn wall_hit(a: Arena, p: math.Vec3, d: math.Vec3) -> f32 {
+    if a.mesh.active { return trace_world(a.mesh, p, d, false, NOTHING).time }
     let hit = NOTHING
     for b in a.blocks {
         hit = hit.min(ray_box(p, d, b.lo, b.hi))
@@ -118,6 +119,7 @@ priv fn over(p: math.Vec3, b: Block, r: f32) -> bool {
 }
 
 priv fn floor_at(a: Arena, p: math.Vec3) -> f32 {
+    if a.mesh.active { return mesh_floor(a.mesh, p) }
     let height: f32 = -10.0
     for b in a.blocks {
         if b.hi.y <= p.y + 0.01 && b.hi.y > height && over(p, b, 0.0) {
@@ -206,12 +208,28 @@ priv fn walk(mut f: Fighter, a: Arena, wish: math.Vec3, jump: bool, speed: f32) 
     }
     f.v.x = flat.x
     f.v.z = flat.z
-    slide(mut f, a, true)
-    slide(mut f, a, false)
-    vertical(mut f, a)
+    if a.mesh.active { travel(mut f, a.mesh) }
+    else {
+        slide(mut f, a, true)
+        slide(mut f, a, false)
+        vertical(mut f, a)
+    }
     if f.ground {
         f.bob += pace * STEP * 1.56
         if !grounded { event = 8 }
+    }
+    if a.mesh.active {
+        if f.launch <= 0 {
+            for pad in a.pads {
+                if !overlaps(f.p, pad.trigger, RADIUS, HEIGHT) { continue }
+                f.v = pad.kick
+                f.launch = std.num.max(18, (pad.kick.y * 5.2).to_i32())
+                f.ground = false
+                event = 9
+                break
+            }
+        }
+    } else if f.ground {
         for pad in a.pads {
             if f.p.distance_sq(pad.p) < 1.36 {
                 f.v = pad.kick

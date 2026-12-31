@@ -102,7 +102,7 @@ priv fn human(mut m: Match, who: u64, cmd: Controls) {
     if f.gun != before { sound(mut m, 16, f.p, 0.72) }
     let (s, c) = f.yaw.sin_cos()
     let wish = math.Vec3.new(s * cmd.forward + c * cmd.side, 0.0, c * cmd.forward - s * cmd.side)
-    let event = walk(mut f, m.arena, wish, cmd.jump, 9.2)
+    let event = walk(mut f, m.arena, wish, cmd.jump, if m.arena.mesh.active { 10.0 } else { 9.2 })
     if event > 0 { sound(mut m, event, f.p, 0.8) }
     let aim = sight(f.yaw, f.pitch)
     if cmd.assist && cmd.fire { aim = assist(m, who, eye(f), aim) }
@@ -194,6 +194,7 @@ priv fn ai(mut m: Match, who: u64) {
 priv fn tick(mut m: Match, cmd: Controls) {
     if m.winner != NO_WINNER { return }
     m.ticks += 1
+    if m.arena.mesh.active { motors(mut m) }
     age_fx(mut m)
     for d in mut m.arena.drops {
         if d.respawn > 0 { d.respawn -= 1 }

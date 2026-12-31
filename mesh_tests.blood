@@ -1,0 +1,44 @@
+namespace ionfall64
+
+priv fn test_hull(visible: bool) -> Mesh {
+    let b = Bounds { lo: math.Vec3.new(-5.0, -1.0, -5.0), hi: math.Vec3.new(5.0, 0.0, 5.0) }
+    let out = Mesh { active: true }
+    out.hulls.push(Hull { bounds: b, start: 0, end: 6, solid: visible, mover: 0 })
+    out.solid.push(Branch { bounds: b, skip: 1, start: 0, end: 1 })
+    for n in [math.Vec3.X, math.Vec3.Z, math.Vec3.NEG_X, math.Vec3.NEG_Z] {
+        out.planes.push(ClipPlane { normal: n, dist: 5.0, player: 5.0 + RADIUS })
+    }
+    out.planes.push(ClipPlane { normal: math.Vec3.Y, dist: 0.0, player: 0.0 })
+    out.planes.push(ClipPlane { normal: math.Vec3.NEG_Y, dist: 1.0, player: 1.0 + HEIGHT })
+    out
+}
+
+test "fighter sweeps and ray traces use different brush extents and masks" {
+    let world = test_hull(true)
+    let eye0 = math.Vec3.new(0.0, 3.0, 0.0)
+    assert mesh_floor(world, eye0).abs() < 0.0001
+    let edge = math.Vec3.new(5.1, 3.0, 0.0)
+    let ray = trace_world(world, edge, math.Vec3.NEG_Y, false, 6.0)
+    let foot = trace_world(world, edge, math.Vec3.NEG_Y, true, 6.0)
+    assert ray.time == 6.0
+    assert foot.time == 3.0 && foot.normal == math.Vec3.Y
+    let clip = test_hull(false)
+    assert trace_world(clip, eye0, math.Vec3.NEG_Y, false, 6.0).time == 6.0
+    assert trace_world(clip, eye0, math.Vec3.NEG_Y, true, 6.0).time == 3.0
+}
+
+test "sweeps retain tangent speed and a fast fall stops on a thin deck" {
+    let world = test_hull(true)
+    let f = Fighter { p: math.Vec3.Y.scale(0.22), v: math.Vec3.new(4.0, -64.0, 0.0), ground: false }
+    for _ in 0..90u64 {
+        travel(mut f, world)
+        assert f.ground && f.p.y >= 0.0 && f.p.y < 0.002
+        assert f.v.x == 4.0
+    }
+    assert f.p.x > 2.98
+}
+
+test "reject short scene buffers before reading offsets" {
+    let data: [f32; 2] = [64.0, 1.0]
+    assert !valid_scene(data, [], [])
+}

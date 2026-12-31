@@ -1,0 +1,152 @@
+namespace ionfall64
+
+// A texture and its baked illumination have independent UV coordinates.
+// Both pairs travel through the near clipper and perspective division.
+// Resolve each sample to a palette index before the VIC color-cell pass.
+priv const BRIGHT: [u8; 16] = [11,1,10,1,14,13,14,1,7,8,7,12,15,1,3,1]
+
+priv fn textured_run(mut r: Raster, mesh: Mesh, face: Triangle, y: u64, a: Vertex, b: Vertex) {
+    if b.x < 0.5 || a.x > 159.5 || a.x >= b.x { return }
+    let from = (a.x - 0.5).clamp(0.0, 160.0).ceil().to_u64()
+    let to = (b.x - 0.5).clamp(0.0, 160.0).ceil().to_u64()
+    if from >= to { return }
+    let dx = 1.0f32 / (b.x - a.x)
+    let dz = (b.z - a.z) * dx
+    let du = (b.u - a.u) * dx
+    let dv = (b.v - a.v) * dx
+    let ds = (b.s - a.s) * dx
+    let dt = (b.t - a.t) * dx
+    let at = from.to_f32() + 0.5 - a.x
+    let z = a.z + dz * at
+    let u = a.u + du * at
+    let v = a.v + dv * at
+    let s = a.s + ds * at
+    let t = a.t + dt * at
+    let flow = if face.effect == 1 { r.tick / 14 } else { 0 }
+    for x in from..to {
+        let i = y * WIDTH + x
+        if z > r.zbuf[i] {
+            let inv = 1.0f32 / z
+            let col = ((u * inv).floor().to_i32() & 63).to_u64()
+            let row = (((v * inv).floor().to_i32() + flow) & 63).to_u64()
+            let pixel = mesh.tiles[face.tile + row * 64 + col]
+            if pixel < 16 {
+                if face.light >= 0 && face.effect == 0 {
+                    let a0 = (s * inv).clamp(0.0, 127.0).to_u64()
+                    let b0 = (t * inv).clamp(0.0, 127.0).to_u64()
+                    let value = mesh.light[face.light.to_u64() * 16384 + b0 * 128 + a0].to_i32()
+                    let band: i32 = if (x + y) % 2 == 0 { 14 } else { 0 }
+                    if value < 13 + band {
+                        pixel = DARK[pixel.to_u64()]
+                    } else if value > 132 + band * 3 {
+                        pixel = BRIGHT[pixel.to_u64()]
+                    }
+                }
+                r.pixels[i] = pixel
+                r.zbuf[i] = z
+            }
+        }
+        z += dz
+        u += du
+        v += dv
+        s += ds
+        t += dt
+    }
+}
+
+priv fn scan_triangle(mut r: Raster, mesh: Mesh, face: Triangle, v0: Vertex, v1: Vertex, v2: Vertex) {
+    let a = v0
+    let b = v1
+    let c = v2
+    if a.y > b.y {
+        let temp = a
+        a = b
+        b = temp
+    }
+    if b.y > c.y {
+        let temp = b
+        b = c
+        c = temp
+    }
+    if a.y > b.y {
+        let temp = a
+        a = b
+        b = temp
+    }
+    if c.y < 0.5 || a.y > 175.5 || a.x.min(b.x).min(c.x) > 159.5 || a.x.max(b.x).max(c.x) < 0.5 { return }
+    let start = (a.y - 0.5).clamp(0.0, 176.0).ceil().to_u64()
+    let end = (c.y - 0.5).clamp(0.0, 176.0).ceil().to_u64()
+    if start >= end { return }
+    let long = 1.0f32 / (c.y - a.y)
+    for row in start..end {
+        let cy = row.to_f32() + 0.5
+        let one = blend(a, c, (cy - a.y) * long)
+        let two = if cy < b.y { blend(a, b, (cy - a.y) / (b.y - a.y)) }
+            else { blend(b, c, (cy - b.y) / (c.y - b.y)) }
+        if one.x < two.x { textured_run(mut r, mesh, face, row, one, two) }
+        else { textured_run(mut r, mesh, face, row, two, one) }
+    }
+}
+
+priv fn transform(c: Camera, v: Corner, eye: math.Vec3) -> Vertex {
+    let d = v.p.sub(eye)
+    Vertex { x: d.dot(c.right), y: d.dot(c.up), z: d.dot(c.front), u: v.u, v: v.v, s: v.s, t: v.t }
+}
+
+priv fn triangle(mut r: Raster, c: Camera, mesh: Mesh, face: Triangle) {
+    let origin = c.eye.sub(offset(mesh, face.mover))
+    let a = transform(c, mesh.vertices[face.a], origin)
+    let b = transform(c, mesh.vertices[face.b], origin)
+    let d = transform(c, mesh.vertices[face.c], origin)
+    if a.z >= NEAR && b.z >= NEAR && d.z >= NEAR {
+        scan_triangle(mut r, mesh, face, project(a), project(b), project(d))
+        return
+    }
+    if a.z < NEAR && b.z < NEAR && d.z < NEAR { return }
+    let prev = d
+    let count: u64 = 0
+    let pts: [Vertex; 4] = [Vertex {}; 4]
+    for v in [a, b, d] {
+        if (v.z >= NEAR) != (prev.z >= NEAR) {
+            let q = blend(prev, v, (NEAR - prev.z) / (v.z - prev.z))
+            q.z = NEAR
+            pts[count] = project(q)
+            count += 1
+        }
+        if v.z >= NEAR {
+            pts[count] = project(v)
+            count += 1
+        }
+        prev = v
+    }
+    scan_triangle(mut r, mesh, face, pts[0], pts[1], pts[2])
+    if count == 4 { scan_triangle(mut r, mesh, face, pts[0], pts[2], pts[3]) }
+}
+
+priv fn outside(b: Bounds, origin: math.Vec3, n: math.Vec3) -> bool {
+    let x = if n.x < 0.0 { b.lo.x } else { b.hi.x }
+    let y = if n.y < 0.0 { b.lo.y } else { b.hi.y }
+    let z = if n.z < 0.0 { b.lo.z } else { b.hi.z }
+    n.dot(math.Vec3.new(x, y, z).sub(origin)) < 0.0
+}
+
+priv fn draw_mesh(mut r: Raster, cam: Camera, mesh: Mesh) {
+    let wide = cam.front.scale(80.0 / FX)
+    let tall = cam.front.scale(88.0 / FY)
+    let left = wide.add(cam.right)
+    let right = wide.sub(cam.right)
+    let up = tall.sub(cam.up)
+    let down = tall.add(cam.up)
+    let i: u64 = 0
+    while i < mesh.draw.len() {
+        let span = mesh.draw[i]
+        let box = span.bounds
+        if outside(box, cam.eye, left) || outside(box, cam.eye, right)
+            || outside(box, cam.eye, up) || outside(box, cam.eye, down) {
+            i = span.skip
+            continue
+        }
+        for j in span.start..span.end { triangle(mut r, cam, mesh, mesh.tris[j]) }
+        i += 1
+    }
+}
