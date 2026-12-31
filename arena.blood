@@ -1,0 +1,203 @@
+namespace ionfall64
+
+// Coordinates in metres. +Y is up. +Z points into the arena at yaw zero.
+priv const STEP: f32 = 1.0 / 120.0
+priv const RADIUS: f32 = 0.39
+priv const HEIGHT: f32 = 1.84
+priv const EYE: f32 = 1.50
+priv const NOTHING: f32 = 10000.0
+priv const RIFLE: u64 = 0
+priv const SHARDS: u64 = 1
+priv const ROCKET: u64 = 2
+priv const LANCE: u64 = 3
+priv const MED: u64 = 4
+priv const ARMOR: u64 = 5
+priv const BOOST: u64 = 6
+
+// Material 0 is basalt, 1 is paneled steel, 2 is the luminous spine,
+// 3 is a hazard band, 4 is grating and 5 is the large wall relief.
+@derive(Copy)
+priv struct Block {
+    lo: math.Vec3
+    hi: math.Vec3
+    face: u64
+    top: u64
+}
+
+@derive(Copy)
+priv struct Pickup {
+    p: math.Vec3
+    kind: u64
+    respawn: i32 = 0
+}
+
+@derive(Copy)
+priv struct Pad {
+    p: math.Vec3
+    kick: math.Vec3
+}
+
+@derive(Copy)
+priv struct Start {
+    p: math.Vec3
+    yaw: f32
+}
+
+priv struct Arena {
+    theme: u32
+    blocks: Vec<Block>
+    drops: Vec<Pickup>
+    pads: Vec<Pad>
+    starts: Vec<Start>
+}
+
+priv fn block(mut a: Arena, x: f32, z: f32, w: f32, d: f32, bottom: f32, top: f32, face: u64, lid: u64) {
+    a.blocks.push(Block {
+        lo: math.Vec3.new(x - w * 0.5, bottom, z - d * 0.5),
+        hi: math.Vec3.new(x + w * 0.5, top, z + d * 0.5),
+        face, top: lid
+    })
+}
+
+priv fn item(mut a: Arena, x: f32, y: f32, z: f32, kind: u64) {
+    a.drops.push(Pickup { p: math.Vec3.new(x, y, z), kind })
+}
+
+priv fn start_at(mut a: Arena, x: f32, y: f32, z: f32, yaw: f32) {
+    a.starts.push(Start { p: math.Vec3.new(x, y, z), yaw })
+}
+
+priv fn springboard(mut a: Arena, x: f32, z: f32, vx: f32, vz: f32) {
+    a.pads.push(Pad { p: math.Vec3.new(x, 0.0, z), kick: math.Vec3.new(vx, 13.6, vz) })
+}
+
+// Each line of steps is also cover. The player can cut corners with a jump.
+priv fn stairs(mut a: Arena, x: f32, z: f32, dir_x: f32, dir_z: f32, width: f32) {
+    for k in 0..10u64 {
+        let t = k.to_f32() + 0.5
+        let w = if dir_x == 0.0 { width } else { 1.0 }
+        let d = if dir_z == 0.0 { width } else { 1.0 }
+        block(mut a, x + t * dir_x, z + t * dir_z, w, d, -0.5, (t + 0.5) * 0.36, 1, 4)
+    }
+}
+
+priv fn column(mut a: Arena, x: f32, z: f32, h: f32) {
+    block(mut a, x, z, 2.8, 2.8, -0.5, 0.7, 3, 1)
+    block(mut a, x, z, 2.35, 2.35, 0.7, h - 0.6, 2, 1)
+    block(mut a, x, z, 2.8, 2.8, h - 0.6, h, 1, 4)
+}
+
+priv fn enclosure(mut a: Arena, radius: f32) {
+    let w = radius * 2.0
+    block(mut a, 0.0, 0.0, w, w, -3.0, 0.0, 0, 0)
+    for k in 0..2u64 {
+        let s: f32 = if k == 0 { 1.0 } else { -1.0 }
+        let outer = s * (radius + 1.0)
+        block(mut a, outer, 0.0, 2.0, w + 4.0, -3.0, 7.3, 1, 3)
+        block(mut a, 0.0, outer, w, 2.0, -3.0, 6.0, 1, 3)
+        for j in 0..3u64 {
+            let at = (j.to_f32() - 1.0) * (radius - 2.0)
+            let h: f32 = if j == 1 { 9.0 } else { 10.5 }
+            let trim: u64 = if j == 1 { 5 } else { 2 }
+            block(mut a, at, s * radius, 4.2, 2.4, 0.0, h, trim, 3)
+            block(mut a, s * radius, at, 2.4, 4.2, 0.0, h, trim, 3)
+        }
+    }
+}
+
+// Solar Foundry. A raised bridge spans both staircases, with open ground below.
+priv fn foundry(mut a: Arena) {
+    enclosure(mut a, 18.0)
+    block(mut a, 0.0, 1.0, 17.0, 4.0, 2.98, 3.6, 3, 4)
+    for k in 0..2u64 {
+        let s: f32 = if k == 0 { 1.0 } else { -1.0 }
+        block(mut a, s * 10.5, 1.0, 4.0, 7.0, -0.4, 3.6, 1, 4)
+        stairs(mut a, s * 10.5, -12.5, 0.0, 1.0, 4.0)
+        springboard(mut a, s * 10.5, 8.5, 0.0, -7.5)
+        column(mut a, s * 5.5, -5.7, 6.2)
+        column(mut a, s * 5.8, 8.0, 5.2)
+        block(mut a, s * 12.0, 12.7, 5.0, 2.0, -0.2, 1.55, 3, 1)
+        item(mut a, s * 14.5, 0.0, -6.0, MED)
+        item(mut a, s * 10.5, 3.6, 0.0, if k == 0 { LANCE } else { ARMOR })
+        item(mut a, s * 5.6, 0.0, 13.0, if k == 0 { SHARDS } else { MED })
+        item(mut a, s * 5.0, 0.0, -11.0, if k == 0 { ARMOR } else { ROCKET })
+    }
+    item(mut a, 0.0, 3.6, 1.0, BOOST)
+    item(mut a, 3.1, 0.0, -6.6, SHARDS)
+    item(mut a, 0.0, 0.0, 9.0, ROCKET)
+    start_at(mut a, 0.0, 0.0, -14.0, 0.0)
+    start_at(mut a, -1.9, 0.0, -3.7, 3.0)
+    start_at(mut a, 12.3, 0.0, -14.8, -0.8)
+    start_at(mut a, -12.0, 0.0, 10.4, 2.1)
+    start_at(mut a, 9.1, 3.6, 1.0, -1.57)
+    start_at(mut a, -14.5, 0.0, -9.0, 0.9)
+    start_at(mut a, 0.0, 0.0, 15.0, 3.14)
+    start_at(mut a, -9.1, 3.6, 1.0, 1.57)
+}
+
+// Twin relays. Offset gates, two opposite high lanes and a low central ring.
+priv fn relay(mut a: Arena) {
+    enclosure(mut a, 16.0)
+    for k in 0..2u64 {
+        let s: f32 = if k == 0 { 1.0 } else { -1.0 }
+        block(mut a, s * 10.0, s * 4.5, 5.0, 10.0, 2.92, 3.6, 3, 4)
+        block(mut a, s * 10.0, s * 8.3, 5.0, 2.4, 0.0, 3.0, 2, 1)
+        stairs(mut a, s * 10.0, s * -10.5, 0.0, s, 5.0)
+        block(mut a, s * 4.8, s * 4.0, 2.0, 7.0, 0.0, 4.7, 5, 1)
+        column(mut a, s * 4.8, -s * 6.4, 7.4)
+        block(mut a, s * 2.7, -s * 9.2, 6.0, 1.4, 0.0, 1.0, 3, 4)
+        springboard(mut a, s * 10.0, s * 13.5, 0.0, -s * 6.4)
+        item(mut a, s * 10.0, 3.6, s * 5.8, LANCE)
+        item(mut a, s * 10.0, 0.0, s * 3.0, ARMOR)
+        item(mut a, s * 3.2, 0.0, s * 12.0, MED)
+        item(mut a, s * 6.2, 0.0, -s * 2.3, ROCKET)
+        item(mut a, s * 11.0, 0.0, -s * 13.1, SHARDS)
+    }
+    item(mut a, 0.0, 0.0, 0.0, BOOST)
+    start_at(mut a, 0.0, 0.0, -13.1, 0.0)
+    start_at(mut a, 0.0, 0.0, 12.1, 3.14)
+    start_at(mut a, 10.0, 3.6, 8.5, -2.1)
+    start_at(mut a, -10.0, 3.6, -8.5, 1.05)
+    start_at(mut a, 9.0, 0.0, -13.0, -0.5)
+    start_at(mut a, -9.0, 0.0, 13.0, 2.7)
+    start_at(mut a, -13.5, 0.0, -12.0, 0.3)
+    start_at(mut a, 13.5, 0.0, 12.0, -2.8)
+}
+
+// The caldera has a suspended cross. The four launch pads meet over its core.
+priv fn caldera(mut a: Arena) {
+    enclosure(mut a, 19.0)
+    block(mut a, 0.0, 0.0, 23.0, 5.0, 2.95, 3.6, 3, 4)
+    block(mut a, 0.0, -7.0, 5.0, 9.0, 2.95, 3.6, 3, 4)
+    block(mut a, 0.0, 7.0, 5.0, 9.0, 2.95, 3.6, 3, 4)
+    for k in 0..2u64 {
+        let s: f32 = if k == 0 { 1.0 } else { -1.0 }
+        springboard(mut a, s * 16.5, 0.0, -s * 8.0, 0.0)
+        springboard(mut a, 0.0, s * 16.5, 0.0, -s * 8.0)
+        for j in 0..2u64 {
+            let r: f32 = if j == 0 { 1.0 } else { -1.0 }
+            column(mut a, s * 6.2, r * 6.2, 8.2)
+            block(mut a, s * 12.6, r * 9.4, 5.2, 2.0, 0.0, 2.6, 5, 1)
+            item(mut a, s * 13.2, 0.0, r * 13.2, if j == k { MED } else { ARMOR })
+            item(mut a, s * 8.0, 0.0, r * 3.3, if j == k { SHARDS } else { ROCKET })
+        }
+        item(mut a, 0.0, 3.6, s * 9.0, LANCE)
+        item(mut a, s * 9.0, 3.6, 0.0, MED)
+    }
+    item(mut a, 0.0, 3.6, 0.0, BOOST)
+    item(mut a, 0.0, 0.0, 0.0, ARMOR)
+    start_at(mut a, 0.0, 3.6, -10.2, 0.0)
+    start_at(mut a, 0.0, 3.6, 10.2, 3.14)
+    start_at(mut a, 14.3, 0.0, 4.7, -1.8)
+    start_at(mut a, -14.3, 0.0, -4.7, 1.3)
+    start_at(mut a, -6.0, 0.0, 14.0, 2.8)
+    start_at(mut a, 6.0, 0.0, -14.0, -0.4)
+    start_at(mut a, -10.0, 3.6, 0.0, 1.57)
+    start_at(mut a, 10.0, 3.6, 0.0, -1.57)
+}
+
+priv fn level(theme: u32) -> Arena {
+    let a = Arena { theme, blocks: [], drops: [], pads: [], starts: [] }
+    if theme == 1 { relay(mut a) } else if theme == 2 { caldera(mut a) } else { foundry(mut a) }
+    a
+}

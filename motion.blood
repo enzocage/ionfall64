@@ -1,0 +1,218 @@
+namespace ionfall64
+
+priv struct Fighter {
+    p: math.Vec3 = math.Vec3.ZERO
+    v: math.Vec3 = math.Vec3.ZERO
+    yaw: f32 = 0.0
+    pitch: f32 = 0.0
+    ground: bool = true
+    bob: f32 = 0.0
+    life: i32 = 100
+    shield: i32 = 20
+    frags: i32 = 0
+    deaths: i32 = 0
+    gun: u64 = 0
+    ammo: [i32; 4] = [999, 6, 4, 2]
+    delay: i32 = 0
+    recoil: i32 = 0
+    hurt: i32 = 0
+    hit: i32 = 0
+    power: i32 = 0
+    safety: i32 = 0
+    dead: i32 = 0
+    killer: u64 = 0
+    walk_to: math.Vec3 = math.Vec3.ZERO
+    think: i32 = 0
+    focus: i32 = 0
+    target: u64 = 0
+    aim: math.Vec3 = math.Vec3.Z
+    strafe: f32 = 1.0
+    roam: u64 = 0
+}
+
+@derive(Copy)
+priv struct Controls {
+    forward: f32 = 0.0
+    side: f32 = 0.0
+    yaw: f32 = 0.0
+    pitch: f32 = 0.0
+    jump: bool = false
+    fire: bool = false
+    weapon: i32 = 0
+}
+
+priv fn sight(yaw: f32, pitch: f32) -> math.Vec3 {
+    let (sy, cy) = yaw.sin_cos()
+    let (sp, cp) = pitch.sin_cos()
+    math.Vec3.new(sy * cp, sp, cy * cp)
+}
+
+priv fn eye(f: Fighter) -> math.Vec3 {
+    math.Vec3.new(f.p.x, f.p.y + EYE, f.p.z)
+}
+
+priv fn middle(f: Fighter) -> math.Vec3 {
+    math.Vec3.new(f.p.x, f.p.y + HEIGHT * 0.54, f.p.z)
+}
+
+// Slab clipping with explicit parallel-axis cases keeps axis-aligned hits exact.
+priv fn ray_box(p: math.Vec3, d: math.Vec3, lo: math.Vec3, hi: math.Vec3) -> f32 {
+    let near: f32 = 0.0
+    let far = NOTHING
+    if d.x.abs() < 0.000001 {
+        if p.x < lo.x || p.x > hi.x { return NOTHING }
+    } else {
+        let t1 = (lo.x - p.x) / d.x
+        let t2 = (hi.x - p.x) / d.x
+        near = near.max(t1.min(t2))
+        far = far.min(t1.max(t2))
+        if far < near { return NOTHING }
+    }
+    if d.z.abs() < 0.000001 {
+        if p.z < lo.z || p.z > hi.z { return NOTHING }
+    } else {
+        let t1 = (lo.z - p.z) / d.z
+        let t2 = (hi.z - p.z) / d.z
+        near = near.max(t1.min(t2))
+        far = far.min(t1.max(t2))
+        if far < near { return NOTHING }
+    }
+    if d.y.abs() < 0.000001 {
+        if p.y < lo.y || p.y > hi.y { return NOTHING }
+    } else {
+        let t1 = (lo.y - p.y) / d.y
+        let t2 = (hi.y - p.y) / d.y
+        near = near.max(t1.min(t2))
+        far = far.min(t1.max(t2))
+        if far < near { return NOTHING }
+    }
+    near
+}
+
+priv fn wall_hit(a: Arena, p: math.Vec3, d: math.Vec3) -> f32 {
+    let hit = NOTHING
+    for b in a.blocks {
+        hit = hit.min(ray_box(p, d, b.lo, b.hi))
+    }
+    hit
+}
+
+priv fn clear_path(a: Arena, from: math.Vec3, to: math.Vec3) -> bool {
+    let d = to.sub(from)
+    wall_hit(a, from, d) > 0.999
+}
+
+priv fn body_hit(f: Fighter, p: math.Vec3, d: math.Vec3) -> f32 {
+    let r: f32 = 0.46
+    ray_box(p, d, f.p.add(math.Vec3.new(-r, 0.0, -r)), f.p.add(math.Vec3.new(r, HEIGHT, r)))
+}
+
+priv fn over(p: math.Vec3, b: Block, r: f32) -> bool {
+    p.x + r > b.lo.x && p.x - r < b.hi.x && p.z + r > b.lo.z && p.z - r < b.hi.z
+}
+
+priv fn floor_at(a: Arena, p: math.Vec3) -> f32 {
+    let height: f32 = -10.0
+    for b in a.blocks {
+        if b.hi.y <= p.y + 0.01 && b.hi.y > height && over(p, b, 0.0) {
+            height = b.hi.y
+        }
+    }
+    height
+}
+
+priv fn can_stand(a: Arena, p: math.Vec3) -> bool {
+    for b in a.blocks {
+        if p.y < b.hi.y && p.y + HEIGHT > b.lo.y && over(p, b, RADIUS - 0.0001) { return false }
+    }
+    true
+}
+
+priv fn slide(mut f: Fighter, a: Arena, x_axis: bool) {
+    let vel = if x_axis { f.v.x } else { f.v.z }
+    if vel == 0.0 { return }
+    let next = f.p
+    if x_axis { next.x += vel * STEP } else { next.z += vel * STEP }
+    for b in a.blocks {
+        if next.y >= b.hi.y || next.y + HEIGHT <= b.lo.y || !over(next, b, RADIUS - 0.0001) {
+            continue
+        }
+        let up = math.Vec3.new(next.x, b.hi.y, next.z)
+        if f.ground && up.y - f.p.y <= 0.42 && can_stand(a, up) {
+            next.y = up.y
+            continue
+        }
+        if x_axis {
+            next.x = if vel > 0.0 { b.lo.x - RADIUS } else { b.hi.x + RADIUS }
+            f.v.x = 0.0
+        } else {
+            next.z = if vel > 0.0 { b.lo.z - RADIUS } else { b.hi.z + RADIUS }
+            f.v.z = 0.0
+        }
+    }
+    // Outer walls still contain very high rocket jumps.
+    let bound = a.blocks[0].hi.x - RADIUS
+    next.x = next.x.clamp(-bound, bound)
+    next.z = next.z.clamp(-bound, bound)
+    f.p = next
+}
+
+priv fn vertical(mut f: Fighter, a: Arena) {
+    let old = f.p.y
+    f.ground = false
+    f.v.y -= 22.0 * STEP
+    f.p.y += f.v.y * STEP
+    for b in a.blocks {
+        if !over(f.p, b, RADIUS - 0.0001) { continue }
+        if old >= b.hi.y && f.p.y <= b.hi.y {
+            f.p.y = b.hi.y
+            f.v.y = 0.0
+            f.ground = true
+        } else if old + HEIGHT <= b.lo.y + 0.0001 && f.p.y + HEIGHT > b.lo.y {
+            f.p.y = b.lo.y - HEIGHT
+            f.v.y = 0.0
+        }
+    }
+}
+
+// Return a sound number so simulation never calls into the browser.
+priv fn walk(mut f: Fighter, a: Arena, wish: math.Vec3, jump: bool, speed: f32) -> u32 {
+    let grounded = f.ground
+    let event: u32 = 0
+    if jump && f.ground {
+        f.v.y = 8.6
+        f.ground = false
+        event = 7
+    }
+    let flat = math.Vec3.new(f.v.x, 0.0, f.v.z)
+    let pace = flat.length()
+    if f.ground && pace > 0.001 {
+        let remain = (pace - 9.0 * STEP * pace.max(2.4)).max(0.0)
+        flat = flat.scale(remain / pace)
+    }
+    let intent = wish.length().min(1.0)
+    if intent > 0.01 {
+        let dir = wish.normalize_or_zero()
+        let accel: f32 = if f.ground { 13.5 } else { 2.0 }
+        let inc = (speed * intent - flat.dot(dir)).clamp(0.0, accel * STEP * speed)
+        flat = flat.add(dir.scale(inc))
+        if flat.length_sq() > 289.0 { flat = flat.normalize_or_zero().scale(17.0) }
+    }
+    f.v.x = flat.x
+    f.v.z = flat.z
+    slide(mut f, a, true)
+    slide(mut f, a, false)
+    vertical(mut f, a)
+    if f.ground {
+        f.bob += pace * STEP * 1.56
+        if !grounded { event = 8 }
+        for pad in a.pads {
+            if f.p.distance_sq(pad.p) < 1.36 {
+                f.v = pad.kick
+                f.ground = false
+                event = 9
+            }
+        }
+    }
+    event
+}

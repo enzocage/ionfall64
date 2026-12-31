@@ -279,6 +279,27 @@ video   lda #0
         sta $d016
         lda #$3b
         sta $d011
+        ; Two real hires sprites keep the reticle clear of color clashes.
+        ldx #63
+reticle lda cross,x
+        sta $4800,x
+        lda outline,x
+        sta $4840,x
+        dex
+        bpl reticle
+        lda #$20
+        sta $47f8
+        lda #$21
+        sta $47f9
+        lda #172
+        sta $d000
+        sta $d002
+        lda #128
+        sta $d001
+        sta $d003
+        lda #0
+        sta $d028
+        sta $d01c
         lda #3
         sta $02a1
 vloop   jsr top
@@ -289,11 +310,19 @@ sample  cmp $d012
         sta $d016
         inc $02a5
         jsr readjoy
+        lda $02a4
+        beq hidden
+        sta $d027
+        lda #3
+hidden  sta $d015
         lda $02a3
         beq vloop
-        lda #227
+        lda #226
 split   cmp $d012
         bne split
+        ldy #10
+late    dey
+        bne late
         lda #8
         sta $d016
         jmp vloop
@@ -322,6 +351,16 @@ subtitle .text "       4 sid  *  8 gb  *  120 hz        "
 press    .text "          space fuer die arena          "
 words    .text "ionfall 64    *    sunriders gruessen alle c64 fans !    6510 an bord.    blood im turbo.    vier sids auf anschlag.    hol dir den kern und ab aufs sprungpad !                "
 end
+cross
+        .byte $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$18,$00,$00,$18,$00,$00
+        .byte $18,$00,$00,$18,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$1e,$18
+        .byte $78,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$18,$00,$00,$18,$00
+        .byte $00,$18,$00,$00,$18,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00
+outline
+        .byte $00,$00,$00,$00,$00,$00,$00,$3c,$00,$00,$3c,$00,$00,$3c,$00,$00
+        .byte $3c,$00,$00,$3c,$00,$00,$3c,$00,$00,$00,$00,$3f,$3c,$fc,$3f,$3c
+        .byte $fc,$3f,$3c,$fc,$00,$00,$00,$00,$3c,$00,$00,$3c,$00,$00,$3c,$00
+        .byte $00,$3c,$00,$00,$3c,$00,$00,$3c,$00,$00,$00,$00,$00,$00,$00,$00
 * = $1000
 .binary "../assets/sr1.screen"
 * = $1400

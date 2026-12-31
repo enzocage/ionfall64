@@ -35,7 +35,7 @@ let packet=new Uint8Array(10000);
 packet.fill(0x1b,0,8000);
 packet.fill(0x2e,8000,9000);
 packet.fill(7,9000);
-pc.dma(packet,true);
+pc.begin(0,true); pc.dma(packet); e.paint();
 e.frame(0);
 for (const bits of [1,2,4,8,16,5,11,30,31,0]) {
   assert.equal(e.input(bits),bits);

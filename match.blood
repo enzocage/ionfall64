@@ -1,0 +1,200 @@
+namespace ionfall64
+
+priv fn respawn(mut m: Match, who: u64) {
+    let pick: u64 = 0
+    let best: f32 = -1.0
+    for i in 0..m.arena.starts.len() {
+        let c = m.arena.starts[i]
+        let nearest_player = NOTHING
+        for other in m.fighters {
+            if other.dead > 0 { continue }
+            let d = c.p.distance_sq(other.p)
+            nearest_player = nearest_player.min(d)
+        }
+        let score = nearest_player.min(400.0) + m.rng.range_f32(0.0, 40.0)
+        if score > best {
+            best = score
+            pick = i
+        }
+    }
+    let fresh = spawn(m.arena.starts[pick], m.mode)
+    fresh.deaths = m.fighters[who].deaths
+    fresh.frags = m.fighters[who].frags
+    fresh.safety = 114
+    fresh.delay = 28
+    m.fighters[who] = move fresh
+    let here = m.fighters[who].p
+    sparks(mut m, here, 3, 18, 3.2)
+    sound(mut m, 13, here, 0.81)
+}
+
+priv fn collect(mut m: Match, who: u64) {
+    if m.mode == INSTA { return }
+    for k in 0..m.arena.drops.len() {
+        let d = m.arena.drops[k]
+        if d.respawn != 0 || d.p.distance_sq(m.fighters[who].p) > 1.77 { continue }
+        if d.kind == MED {
+            if m.fighters[who].life >= 125 { continue }
+            m.fighters[who].life = std.num.min(125, m.fighters[who].life + 40)
+        } else if d.kind == ARMOR {
+            if m.fighters[who].shield >= 125 { continue }
+            m.fighters[who].shield = std.num.min(125, m.fighters[who].shield + 60)
+        } else if d.kind == BOOST {
+            m.fighters[who].power = 1200
+        } else {
+            let count = m.fighters[who].ammo[d.kind]
+            if count >= 32 { continue }
+            m.fighters[who].ammo[d.kind] = std.num.min(32, count + AMMO[d.kind])
+            if count == 0 { m.fighters[who].gun = d.kind }
+        }
+        m.arena.drops[k].respawn = if d.kind == BOOST { 3480 } else { 1320 }
+        if who == 0 { notify_pickup(mut m, d.kind) }
+        sound(mut m, if d.kind == BOOST { 15 } else { 14 }, d.p, 0.85)
+        sparks(mut m, d.p, if d.kind == MED { 10 } else { 3 }, 12, 3.5)
+    }
+}
+
+priv fn choose_weapon(mut f: Fighter, number: i32) {
+    if number == 0 { return }
+    let gun = f.gun
+    if number == -1 || number == 5 {
+        for _ in 0..4u64 {
+            gun = (gun + if number == -1 { 3u64 } else { 1u64 }) % 4
+            if f.ammo[gun] > 0 { break }
+        }
+    } else if number > 0 && number <= 4 {
+        gun = (number - 1).to_u64()
+    }
+    if gun != f.gun && f.ammo[gun] > 0 {
+        f.gun = gun
+        f.delay = std.num.max(12, f.delay)
+        f.recoil = 0
+    }
+}
+
+priv fn human(mut m: Match, cmd: Controls) {
+    let f = m.fighters[0].clone()
+    f.yaw = (f.yaw + cmd.yaw).rem_euclid(std.f32.TAU)
+    f.pitch = (f.pitch + cmd.pitch).clamp(-1.32, 1.32)
+    let before = f.gun
+    if m.mode != INSTA { choose_weapon(mut f, cmd.weapon) }
+    if f.gun != before { sound(mut m, 16, f.p, 0.72) }
+    let (s, c) = f.yaw.sin_cos()
+    let wish = math.Vec3.new(s * cmd.forward + c * cmd.side, 0.0, c * cmd.forward - s * cmd.side)
+    let event = walk(mut f, m.arena, wish, cmd.jump, 9.2)
+    if event > 0 { sound(mut m, event, f.p, 0.8) }
+    let aim = sight(f.yaw, f.pitch)
+    m.fighters[0] = move f
+    if cmd.fire { shot(mut m, 0, aim) }
+}
+
+priv fn think(mut m: Match, who: u64, mut f: Fighter) {
+    let difficulty = m.skill.to_f32()
+    let closest = NOTHING
+    let target = who
+    let to = m.arena.drops[f.roam].p
+    let chase = who
+    let chase_dist = NOTHING
+    for k in 0..m.fighters.len() {
+        if k == who || m.fighters[k].dead > 0 || m.fighters[k].safety > 0 { continue }
+        let dist = f.p.distance(m.fighters[k].p)
+        let weight = if k == 0 { 0.93f32 } else { 1.0f32 }
+        if dist < chase_dist {
+            chase = k
+            chase_dist = dist
+        }
+        if dist * weight < closest && clear_path(m.arena, eye(f), middle(m.fighters[k])) {
+            closest = dist * weight
+            target = k
+        }
+    }
+    if target != who {
+        let aim_at = middle(m.fighters[target])
+        let vel = m.fighters[target].v
+        let gun = if m.mode == INSTA { LANCE }
+            else if closest < 5.0 && f.ammo[SHARDS] > 0 { SHARDS }
+            else if closest > 14.0 && f.ammo[LANCE] > 0 && m.skill > 0 { LANCE }
+            else if closest >= 5.0 && closest < 15.0 && f.ammo[ROCKET] > 0 && m.rng.unit_f32() < 0.32 { ROCKET }
+            else { RIFLE }
+        f.gun = gun
+        if gun == ROCKET {
+            aim_at = aim_at.add(vel.scale(closest / 38.0))
+            aim_at.y -= 0.52
+        }
+        let deviation = (0.068 - 0.021 * difficulty) * closest + 0.10
+        let err = math.Vec3.new(m.rng.range_f32(-deviation, deviation),
+            m.rng.range_f32(-deviation, deviation), m.rng.range_f32(-deviation, deviation))
+        f.aim = aim_at.add(err).sub(eye(f)).normalize_or_zero()
+        if target != f.target { f.focus = 48 - m.skill.to_i32() * 14 }
+        f.yaw = f.aim.x.atan2(f.aim.z)
+        f.pitch = f.aim.y.clamp(-1.0, 1.0).asin()
+        if m.rng.unit_f32() < 0.16 { f.strafe = -f.strafe }
+        let forward: f32 = if closest > 10.0 { 0.83 } else if closest < 4.0 { -0.75 } else { 0.0 }
+        f.walk_to = f.p.add(sight(f.yaw, 0.0).scale(forward * 4.0)).add(
+            sight(f.yaw + std.f32.HALF_PI, 0.0).scale(f.strafe * 2.45))
+    } else {
+        if chase != who && (m.ticks / 360 + who.to_i32()) % 3 != 0 {
+            to = m.fighters[chase].p
+        } else if f.p.distance_sq(to) < 3.0 || m.arena.drops[f.roam].respawn != 0 {
+            f.roam = m.rng.range_u64(0, m.arena.drops.len())
+            to = m.arena.drops[f.roam].p
+        }
+        f.walk_to = waypoint(mut m.nav, f.p, to)
+        let offset = f.walk_to.sub(f.p)
+        f.yaw = offset.x.atan2(offset.z)
+        f.pitch = 0.0
+    }
+    f.target = target
+    f.think = 19 - m.skill.to_i32() * 4 + m.rng.range_i32(0, 5)
+}
+
+priv fn ai(mut m: Match, who: u64) {
+    let f = m.fighters[who].clone()
+    if f.think <= 0 {
+        think(mut m, who, mut f)
+    }
+    f.think -= 1
+    if f.focus > 0 { f.focus -= 1 }
+    let d = f.walk_to.sub(f.p)
+    let flat = math.Vec3.new(d.x, 0.0, d.z)
+    let jump = f.ground && (d.y > 0.5 || m.rng.unit_f32() < 0.0016)
+    let event = walk(mut f, m.arena, flat.normalize_or_zero(), jump, 4.3 + m.skill.to_f32() * 1.25)
+    if event == 9 { sound(mut m, event, f.p, 0.78) }
+    let shooting = f.target != who && f.focus == 0 && f.delay == 0 && f.think >= 0
+        && m.fighters[f.target].dead == 0 && (m.ticks > 90 || m.fighters[0].safety == 0)
+    let aim = f.aim
+    m.fighters[who] = move f
+    if shooting { shot(mut m, who, aim) }
+}
+
+priv fn tick(mut m: Match, cmd: Controls) {
+    if m.winner != NO_WINNER { return }
+    m.ticks += 1
+    age_fx(mut m)
+    for d in mut m.arena.drops {
+        if d.respawn > 0 { d.respawn -= 1 }
+    }
+    for i in 0..m.fighters.len() {
+        if m.fighters[i].dead > 0 {
+            m.fighters[i].dead -= 1
+            if m.fighters[i].dead == 0 { respawn(mut m, i) }
+            continue
+        }
+        m.fighters[i].hurt = std.num.max(0, m.fighters[i].hurt - 1)
+        m.fighters[i].hit = std.num.max(0, m.fighters[i].hit - 1)
+        m.fighters[i].safety = std.num.max(0, m.fighters[i].safety - 1)
+        m.fighters[i].delay = std.num.max(0, m.fighters[i].delay - 1)
+        m.fighters[i].power = std.num.max(0, m.fighters[i].power - 1)
+        m.fighters[i].recoil = std.num.max(0, m.fighters[i].recoil - 1)
+        if i == 0 { human(mut m, cmd) } else { ai(mut m, i) }
+        collect(mut m, i)
+    }
+    fly(mut m)
+    if m.ticks >= 36000 && m.winner < 0 {
+        let winner: u64 = 0
+        for i in 1..m.fighters.len() {
+            if m.fighters[i].frags > m.fighters[winner].frags { winner = i }
+        }
+        m.winner = winner.to_i32()
+    }
+}

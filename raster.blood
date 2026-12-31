@@ -1,0 +1,234 @@
+namespace ionfall64
+
+// Pixel centres are sampled in VIC-II multicolor space. Horizontal pixels
+// are twice as wide as hires pixels. The display is corrected to 4:3.
+priv const WIDTH: u64 = 160
+priv const ROWS: u64 = 176
+priv const FX: f32 = 77.0
+priv const FY: f32 = 128.33
+priv const NEAR: f32 = 0.075
+
+// Layout shared with tools/art.mjs. Textures use the VIC's color indices.
+// 16 is transparent during sprite compositing, never a display color.
+priv const SKY: u64 = 3 * 8 * 4096
+priv const BOTS: u64 = SKY + 3 * 512 * 200
+priv const ICONS: u64 = BOTS + 5 * 2 * 4 * 32 * 56
+priv const GUNS: u64 = ICONS + 8 * 20 * 24
+priv const FLASH: u64 = GUNS + 4 * 96 * 72
+priv const LETTERS: u64 = FLASH + 32 * 32
+priv const DATA_SIZE: u64 = LETTERS + 128 * 8
+
+priv struct Raster {
+    pixels: Vec<u8>
+    zbuf: Vec<f32>
+    hud: Vec<u8>
+    art: Vec<u8>
+}
+
+priv fn raster(art: [u8]) -> Raster {
+    Raster { pixels: Vec.filled(32000, 0), zbuf: Vec.filled(WIDTH * ROWS, 0.0),
+        hud: Vec.filled(320 * 24, 0), art: art.to_vec() }
+}
+
+@derive(Copy)
+priv struct Camera {
+    eye: math.Vec3
+    right: math.Vec3
+    up: math.Vec3
+    front: math.Vec3
+    yaw: f32
+    pitch: f32
+    base: u64
+}
+
+priv fn view_of(m: Match) -> Camera {
+    let f = m.fighters[0]
+    let p = eye(f)
+    let yaw = f.yaw
+    let incline = f.pitch
+    if f.dead > 0 {
+        p.y -= ((194 - f.dead).to_f32() * 0.024).min(1.05)
+        if f.killer != 0 {
+            let d = middle(m.fighters[f.killer]).sub(p).normalize_or_zero()
+            yaw = d.x.atan2(d.z)
+            incline = d.y.clamp(-1.0, 1.0).asin()
+        }
+    } else {
+        if f.ground { p.y += f.bob.sin() * 0.035 }
+        if f.hurt > 18 { p.y -= 0.045 }
+    }
+    let right = sight(yaw + std.f32.HALF_PI, 0.0)
+    let front = sight(yaw, incline)
+    Camera { eye: p, right, up: front.cross(right), front, yaw, pitch: incline, base: m.arena.theme.to_u64() * 32768 }
+}
+
+@derive(Copy)
+priv struct Vertex {
+    x: f32 = 0.0
+    y: f32 = 0.0
+    z: f32 = 0.0
+    u: f32 = 0.0
+    v: f32 = 0.0
+}
+
+priv fn vertex(cam: Camera, point: math.Vec3, u: f32, v: f32) -> Vertex {
+    let d = point.sub(cam.eye)
+    Vertex { x: d.dot(cam.right), y: d.dot(cam.up), z: d.dot(cam.front), u, v }
+}
+
+priv fn project(p: Vertex) -> Vertex {
+    let q = 1.0f32 / p.z
+    Vertex { x: 80.0 + p.x * FX * q, y: 88.0 - p.y * FY * q, z: q, u: p.u * q, v: p.v * q }
+}
+
+priv fn blend(a: Vertex, b: Vertex, t: f32) -> Vertex {
+    Vertex { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t,
+        z: a.z + (b.z - a.z) * t, u: a.u + (b.u - a.u) * t, v: a.v + (b.v - a.v) * t }
+}
+
+priv const DARK: [u8; 16] = [0, 15, 9, 14, 6, 11, 0, 8, 9, 0, 2, 0, 11, 5, 6, 12]
+
+priv fn span(mut r: Raster, y: u64, a: Vertex, b: Vertex, tex: u64, shade: bool) {
+    if b.x < 0.5 || a.x > 159.5 || b.x <= a.x { return }
+    let from = (a.x - 0.5).clamp(0.0, 160.0).ceil().to_u64()
+    let to = (b.x - 0.5).clamp(0.0, 160.0).ceil().to_u64()
+    if from >= to { return }
+    let scale = 1.0f32 / (b.x - a.x)
+    let dz = (b.z - a.z) * scale
+    let du = (b.u - a.u) * scale
+    let dv = (b.v - a.v) * scale
+    let offset = from.to_f32() + 0.5 - a.x
+    let z = a.z + dz * offset
+    let u = a.u + du * offset
+    let v = a.v + dv * offset
+    let special = tex % 32768 >= 6 * 4096
+    for x in from..to {
+        let i = y * WIDTH + x
+        if z > r.zbuf[i] {
+            let inv = 1.0f32 / z
+            let col = ((u * inv).floor().to_i32() & 63).to_u64()
+            let row = ((v * inv).floor().to_i32() & 63).to_u64()
+            let pixel = r.art[tex + row * 64 + col]
+            if pixel < 16 {
+                let stipple = (x + y) % 2 == 0
+                let dim = (shade && pixel != 3 && pixel != 7 && pixel != 10 && pixel != 13)
+                    || (stipple && z < 0.048)
+                r.pixels[i] = if dim && !special { DARK[pixel.to_u64()] } else { pixel }
+                r.zbuf[i] = z
+            }
+        }
+        z += dz
+        u += du
+        v += dv
+    }
+}
+
+// A near-clipped convex face has at most five vertices. Interpolate
+// (1/z, u/z, v/z) to avoid the texture wobble of affine projection.
+priv fn face(mut r: Raster, cam: Camera, a: math.Vec3, ab: math.Vec3, ad: math.Vec3,
+    width: f32, height: f32, material: u64, shade: bool) {
+    let corners = [vertex(cam, a, 0.0, 0.0), vertex(cam, a.add(ab), width, 0.0),
+        vertex(cam, a.add(ab).add(ad), width, height), vertex(cam, a.add(ad), 0.0, height)]
+    let pts: [Vertex; 6] = [Vertex {}; 6]
+    let n: u64 = 0
+    let prev = corners[3]
+    for v in corners {
+        if (v.z >= NEAR) != (prev.z >= NEAR) {
+            let q = blend(prev, v, (NEAR - prev.z) / (v.z - prev.z))
+            q.z = NEAR
+            pts[n] = project(q)
+            n += 1
+        }
+        if v.z >= NEAR {
+            pts[n] = project(v)
+            n += 1
+        }
+        prev = v
+    }
+    if n < 3 { return }
+    let low: f32 = 176.0
+    let high: f32 = 0.0
+    let leftmost: f32 = 160.0
+    let rightmost: f32 = 0.0
+    for k in 0..n {
+        low = low.min(pts[k].y)
+        high = high.max(pts[k].y)
+        leftmost = leftmost.min(pts[k].x)
+        rightmost = rightmost.max(pts[k].x)
+    }
+    if low >= high || rightmost <= leftmost { return }
+    let first = (low - 0.5).clamp(0.0, 176.0).ceil().to_u64()
+    let last = (high - 0.5).clamp(0.0, 176.0).ceil().to_u64()
+    let tex = cam.base + material * 4096
+    for row in first..last {
+        let y = row.to_f32() + 0.5
+        let hit = false
+        let a0 = Vertex {}
+        let v1 = pts[n - 1]
+        for j in 0..n {
+            let v2 = pts[j]
+            if (v1.y > y) != (v2.y > y) {
+                let b0 = blend(v1, v2, (y - v1.y) / (v2.y - v1.y))
+                if hit {
+                    if a0.x < b0.x { span(mut r, row, a0, b0, tex, shade) }
+                    else { span(mut r, row, b0, a0, tex, shade) }
+                    break
+                }
+                a0 = b0
+                hit = true
+            }
+            v1 = v2
+        }
+    }
+}
+
+priv fn draw_block(mut r: Raster, c: Camera, b: Block) {
+    let delta = b.hi.sub(b.lo)
+    let dx = math.Vec3.X.scale(delta.x)
+    let dz = math.Vec3.Z.scale(delta.z)
+    let down = math.Vec3.NEG_Y.scale(delta.y)
+    let unit: f32 = if b.face == 0 { 14.0 } else { 12.0 }
+    let tall: f32 = if b.face == 3 || b.face == 2 { 64.0 } else { delta.y * 13.0 }
+    let x_len = if delta.x >= 2.0 && delta.x <= 5.2 { 64.0f32 } else { delta.x * unit }
+    let z_len = if delta.z >= 2.0 && delta.z <= 5.2 { 64.0f32 } else { delta.z * unit }
+    if c.eye.y > b.hi.y {
+        face(mut r, c, math.Vec3.new(b.lo.x, b.hi.y, b.lo.z), dx, dz, delta.x * unit, delta.z * unit, b.top, false)
+    } else if c.eye.y < b.lo.y {
+        face(mut r, c, b.lo, dx, dz, delta.x * unit, delta.z * unit, 4, true)
+    }
+    if c.eye.x < b.lo.x || c.eye.x > b.hi.x {
+        let x = if c.eye.x < b.lo.x { b.lo.x } else { b.hi.x }
+        face(mut r, c, math.Vec3.new(x, b.hi.y, b.lo.z), dz, down, z_len, tall, b.face, true)
+    }
+    if c.eye.z < b.lo.z || c.eye.z > b.hi.z {
+        let z = if c.eye.z < b.lo.z { b.lo.z } else { b.hi.z }
+        face(mut r, c, math.Vec3.new(b.lo.x, b.hi.y, z), dx, down, x_len, tall, b.face, false)
+    }
+}
+
+priv fn ground_mark(mut r: Raster, cam: Camera, p: math.Vec3, size: f32, mat: u64) {
+    let org = p.add(math.Vec3.new(-size * 0.5, 0.017, -size * 0.5))
+    if org.y < cam.eye.y {
+        face(mut r, cam, org, math.Vec3.X.scale(size), math.Vec3.Z.scale(size), 64.0, 64.0, mat, false)
+    }
+}
+
+priv fn sky(mut r: Raster, cam: Camera, theme: u32) {
+    let shift = (cam.yaw * 512.0 / std.f32.TAU).round().to_i32() - 69
+    let pitch = (cam.pitch * 118.0).to_i32()
+    for y in 0..ROWS {
+        let v = std.num.clamp(y.to_i32() + 32 - pitch, 0, 199).to_u64()
+        let offset = SKY + theme.to_u64() * 512 * 200 + v * 512
+        for x in 0..WIDTH {
+            let u = (shift + x.to_i32() * 7 / 8) & 511
+            r.pixels[y * WIDTH + x] = r.art[offset + u.to_u64()]
+            r.zbuf[y * WIDTH + x] = 0.0
+        }
+    }
+}
+
+priv fn world(mut r: Raster, cam: Camera, a: Arena) {
+    sky(mut r, cam, a.theme)
+    for b in a.blocks { draw_block(mut r, cam, b) }
+    for pad in a.pads { ground_mark(mut r, cam, pad.p, 2.9, 6) }
+}

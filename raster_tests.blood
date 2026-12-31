@@ -1,0 +1,28 @@
+namespace ionfall64
+
+test "projection and occlusion work on each level" {
+    let art = Vec.filled<u8>(DATA_SIZE, 6)
+    let r = raster(art)
+    for k in 0..3u32 {
+        let m = new_match(k, 0, 0, 2, 10, 64)
+        let cam = view_of(m)
+        world(mut r, cam, m.arena)
+        assert r.zbuf[88 * WIDTH + 80] > 0.02
+        assert r.zbuf[88 * WIDTH + 80] < 0.4
+        assert r.zbuf[175 * WIDTH + 80] > 0.25
+    }
+}
+
+test "pack a four-color cell in VIC-II order" {
+    let buf = Vec.filled<u8>(10000, 0)
+    let src = Vec.filled<u8>(32000, 0)
+    src[1] = 7
+    src[2] = 10
+    src[3] = 15
+    multicolor(src, mut buf, 1000, distances())
+    assert buf[0] == 0x1b && buf[8000] == 0x7a && buf[9000] == 15
+    src[160] = 3
+    src[161] = 5
+    multicolor(src, mut buf, 1000, distances())
+    assert buf[9000] < 16
+}

@@ -1,0 +1,8 @@
+Package {
+    name: "ionfall64"
+    version: "1.0.0"
+    toolchain: "0.0.28"
+    caps: []
+    ffi: Ffi { symbols: ["ion_*"] }
+    deps: [Dep { name: "math", source: .Blood }]
+}

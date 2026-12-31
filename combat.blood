@@ -1,0 +1,280 @@
+namespace ionfall64
+
+priv const RECOVERY: [i32; 4] = [11, 76, 80, 120]
+priv const HARM: [i32; 4] = [13, 11, 88, 98]
+priv const AMMO: [i32; 4] = [0, 7, 5, 4]
+priv const INSTA: u32 = 2
+priv const NO_WINNER: i32 = -1
+
+@derive(Copy)
+priv struct Missile {
+    origin: math.Vec3
+    dir: math.Vec3
+    owner: u64
+    power: bool
+    life: i32 = 310
+}
+
+@derive(Copy)
+priv struct Trail {
+    a: math.Vec3
+    b: math.Vec3
+    color: u8
+    life: i32
+    wide: bool = false
+}
+
+@derive(Copy)
+priv struct Particle {
+    p: math.Vec3
+    v: math.Vec3
+    color: u8
+    life: i32
+    size: f32
+}
+
+@derive(Copy)
+priv struct Sound {
+    id: u32
+    pan: f32
+    level: f32
+}
+
+priv struct Match {
+    arena: Arena
+    nav: Routes
+    fighters: Vec<Fighter>
+    rockets: Vec<Missile>
+    trails: Vec<Trail>
+    motes: Vec<Particle>
+    sounds: Vec<Sound>
+    rng: std.rand.Rng
+    ticks: i32 = 0
+    limit: i32
+    skill: u32
+    mode: u32
+    winner: i32 = NO_WINNER
+    notice: i32 = 0
+    notice_age: i32 = 0
+    killed: u64 = 0
+    fired: i32 = 0
+    hits: i32 = 0
+    streak: i32 = 0
+    peak: i32 = 0
+    hit_angle: f32 = 0.0
+}
+
+priv fn spawn(start: Start, mode: u32) -> Fighter {
+    let f = Fighter { p: start.p, yaw: start.yaw, aim: sight(start.yaw, 0.0) }
+    if mode == INSTA {
+        f.gun = LANCE
+        f.ammo[LANCE] = 999
+        f.shield = 0
+    }
+    f
+}
+
+priv fn new_match(map_id: u32, mode: u32, skill: u32, bots: u32, limit: i32, seed: u64) -> Match {
+    let arena = level(map_id)
+    let nav = survey(arena)
+    let roster = Vec.new<Fighter>()
+    let count = if mode == 1 { 2u64 } else { std.num.clamp(bots, 1, 5).to_u64() + 1 }
+    for i in 0..count {
+        let f = spawn(arena.starts[i], mode)
+        f.think = 6 * i.to_i32()
+        f.roam = (i + 3) % arena.drops.len()
+        if i > 0 {
+            f.gun = if mode == INSTA { LANCE } else { (i + map_id.to_u64()) % 3 }
+            f.delay = 72 + 9 * i.to_i32()
+        } else {
+            f.safety = 114
+        }
+        roster.push(move f)
+    }
+    Match { arena, nav, fighters: roster, rockets: [], trails: [], motes: [], sounds: [],
+        rng: std.rand.seeded(seed), limit, skill, mode }
+}
+
+priv fn sound(mut m: Match, id: u32, p: math.Vec3, level: f32) {
+    if m.sounds.len() >= 48 || id == 0 { return }
+    let off = p.sub(m.fighters[0].p)
+    let dist = off.length()
+    let side = sight(m.fighters[0].yaw + std.f32.HALF_PI, 0.0)
+    let pan = off.dot(side) / dist.max(2.0)
+    let gain = level / (1.0 + dist * 0.13)
+    if gain >= 0.09 { m.sounds.push(Sound { id, pan, level: gain }) }
+}
+
+priv fn notify_pickup(mut m: Match, kind: u64) {
+    m.notice = kind.to_i32()
+    m.notice_age = 120
+}
+
+priv fn sparks(mut m: Match, p: math.Vec3, color: u8, count: u64, speed: f32) {
+    for k in 0..count {
+        if m.motes.len() >= 360 { return }
+        let v = math.Vec3.new(m.rng.range_f32(-speed, speed), m.rng.range_f32(-speed * 0.22, speed),
+            m.rng.range_f32(-speed, speed))
+        let c = if k % 5 == 0 { 1u8 } else if k % 5 == 1 { 7u8 } else { color }
+        m.motes.push(Particle { p, v, color: c, life: m.rng.range_i32(10, 48),
+            size: m.rng.range_f32(0.035, 0.14) })
+    }
+}
+
+priv fn age_fx(mut m: Match) {
+    for t in mut m.trails { t.life -= 1 }
+    m.trails.retain { t => t.life > 0 }
+    for bit in mut m.motes {
+        bit.life -= 1
+        bit.v.y -= STEP * 12.0
+        bit.p = bit.p.add(bit.v.scale(STEP))
+    }
+    m.motes.retain { bit => bit.life > 0 && bit.p.y >= 0.0 }
+    if m.notice_age > 0 { m.notice_age -= 1 }
+}
+
+priv fn damage(mut m: Match, victim: u64, owner: u64, points: i32, push: math.Vec3) {
+    if m.fighters[victim].dead > 0 || m.fighters[victim].safety > 0 { return }
+    let dmg = if owner == victim { points / 2 } else { points }
+    let absorb = std.num.min(m.fighters[victim].shield, dmg * 2 / 3)
+    let pos = middle(m.fighters[victim])
+    m.fighters[victim].shield -= absorb
+    m.fighters[victim].life -= dmg - absorb
+    m.fighters[victim].v = m.fighters[victim].v.add(push)
+    m.fighters[victim].hurt = 32
+    if victim == 0 {
+        let offset = m.fighters[owner].p.sub(m.fighters[0].p)
+        m.hit_angle = offset.x.atan2(offset.z) - m.fighters[0].yaw
+        sound(mut m, 10, pos, 0.83)
+    } else if owner == 0 {
+        m.fighters[0].hit = 18
+        m.hits += 1
+        sound(mut m, 6, pos, 0.95)
+    }
+    if m.fighters[victim].life > 0 {
+        sparks(mut m, pos, 10, 4, 3.2)
+        return
+    }
+    m.fighters[victim].life = 0
+    m.fighters[victim].dead = 194
+    m.fighters[victim].killer = owner
+    m.fighters[victim].deaths += 1
+    if owner != victim {
+        m.fighters[owner].frags += 1
+    } else {
+        m.fighters[owner].frags -= 1
+    }
+    if owner == 0 && victim != 0 {
+        m.streak += 1
+        m.peak = std.num.max(m.peak, m.streak)
+        m.killed = victim
+        m.notice = 7
+        m.notice_age = 138
+        let here = m.fighters[0].p
+        sound(mut m, 12, here, 1.0)
+    }
+    if victim == 0 {
+        m.streak = 0
+        m.notice_age = 0
+    }
+    sparks(mut m, pos, 2, 36, 5.2)
+    sound(mut m, 11, pos, 0.92)
+    if m.fighters[owner].frags >= m.limit && m.winner < 0 { m.winner = owner.to_i32() }
+}
+
+priv fn explosion(mut m: Match, r: Missile, pos: math.Vec3) {
+    sparks(mut m, pos, 8, 34, 7.0)
+    sound(mut m, 5, pos, 1.1)
+    for i in 0..m.fighters.len() {
+        let diff = middle(m.fighters[i]).sub(pos)
+        let d = diff.length()
+        if d > 4.65 || !clear_path(m.arena, pos, middle(m.fighters[i])) { continue }
+        let k = (1.0 - d / 4.65).max(0.0)
+        let boost: f32 = if i == r.owner { 19.0 } else { 11.5 }
+        let knock = diff.normalize_or_zero().scale(boost * k).add(math.Vec3.Y.scale(2.2 * k))
+        let base: f32 = if r.power { 250.0 } else { 138.0 }
+        damage(mut m, i, r.owner, (base * k).to_i32(), knock)
+    }
+}
+
+priv fn fly(mut m: Match) {
+    let mut_index: u64 = m.rockets.len()
+    while mut_index > 0 {
+        mut_index -= 1
+        let r = m.rockets[mut_index]
+        let travel: f32 = 28.0 * STEP
+        let hit = wall_hit(m.arena, r.origin, r.dir)
+        for i in 0..m.fighters.len() {
+            if i == r.owner || m.fighters[i].dead > 0 { continue }
+            hit = hit.min(body_hit(m.fighters[i], r.origin, r.dir))
+        }
+        if hit <= travel || r.life <= 0 {
+            let at = r.origin.add(r.dir.scale(hit.min(travel) - 0.045))
+            explosion(mut m, r, at)
+            let _ = m.rockets.swap_remove(mut_index) ?? r
+        } else {
+            m.rockets[mut_index].origin = r.origin.add(r.dir.scale(travel))
+            m.rockets[mut_index].life -= 1
+            if r.life % 3 == 0 && m.motes.len() < 360 {
+                m.motes.push(Particle { p: r.origin, v: math.Vec3.Y, color: 12, life: 22, size: 0.11 })
+            }
+        }
+    }
+}
+
+priv fn shot(mut m: Match, shooter: u64, aim: math.Vec3) {
+    let gun = m.fighters[shooter].gun
+    if m.fighters[shooter].delay > 0 || m.fighters[shooter].dead > 0 { return }
+    if m.fighters[shooter].ammo[gun] <= 0 {
+        m.fighters[shooter].gun = RIFLE
+        return
+    }
+    let source = eye(m.fighters[shooter])
+    let power = m.fighters[shooter].power > 0
+    if shooter == 0 { m.fired += 1 }
+    if m.mode != INSTA && gun != RIFLE { m.fighters[shooter].ammo[gun] -= 1 }
+    let bot_pause = if shooter == 0 { 0 } else { 12 - (m.skill.to_i32() * 5) }
+    m.fighters[shooter].delay = RECOVERY[gun] + bot_pause
+    m.fighters[shooter].recoil = if gun == RIFLE { 9 } else { 23 }
+    m.fighters[shooter].safety = 0
+    sound(mut m, gun.to_u32() + 1, source, 1.0)
+    if gun == ROCKET {
+        m.rockets.push(Missile { origin: source, dir: aim, owner: shooter, power })
+        return
+    }
+    let n: u64 = if gun == SHARDS { 12 } else { 1 }
+    let round_damage: [i32; 6] = [0; 6]
+    for k in 0..n {
+        let dir = aim
+        if k != 0 {
+            dir = dir.add(math.Vec3.new(m.rng.range_f32(-0.096, 0.096),
+                m.rng.range_f32(-0.09, 0.09), m.rng.range_f32(-0.096, 0.096))).normalize_or_zero()
+        }
+        let hit = wall_hit(m.arena, source, dir).min(60.0)
+        let target = shooter
+        for i in 0..m.fighters.len() {
+            if i == shooter || m.fighters[i].dead > 0 || m.fighters[i].safety > 0 { continue }
+            let t = body_hit(m.fighters[i], source, dir)
+            if t < hit {
+                hit = t
+                target = i
+            }
+        }
+        let pos = source.add(dir.scale(hit - 0.035))
+        if target != shooter {
+            let dmg = if m.mode == INSTA { 500 } else { HARM[gun] }
+            round_damage[target] += if power { dmg * 2 } else { dmg }
+        } else if k < 5 { sparks(mut m, pos, if gun == LANCE { 3 } else { 7 }, 3, 2.7) }
+        if k < 4 {
+            let muzzle = source.add(dir.scale(0.62)).sub(math.Vec3.Y.scale(0.21))
+            let hue: u8 = if gun == LANCE { 3 } else if power { 13 } else { 7 }
+            m.trails.push(Trail { a: muzzle, b: pos, color: hue, life: if gun == LANCE { 30 } else { 5 },
+                wide: gun == LANCE })
+        }
+    }
+    for i in 0..m.fighters.len() {
+        if round_damage[i] > 0 {
+            damage(mut m, i, shooter, round_damage[i], aim.scale(round_damage[i].to_f32() * 0.031))
+        }
+    }
+}

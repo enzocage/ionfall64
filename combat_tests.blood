@@ -1,0 +1,73 @@
+namespace ionfall64
+
+test "switch, shoot, score, absorb, respawn" {
+    let m = new_match(0, 1, 0, 1, 5, 65)
+    m.fighters[1].p = math.Vec3.new(0.0, 0.0, -6.0)
+    m.fighters[1].shield = 30
+    shot(mut m, 0, math.Vec3.Z)
+    assert m.fighters[1].life == 95 && m.fighters[1].shield == 22
+    shot(mut m, 0, math.Vec3.Z)
+    assert m.fighters[1].life == 95
+    choose_weapon(mut m.fighters[0], 4)
+    assert m.fighters[0].gun == LANCE
+    m.fighters[0].delay = 0
+    m.fighters[0].power = 30
+    shot(mut m, 0, math.Vec3.Z)
+    assert m.fighters[1].dead == 194 && m.fighters[0].frags == 1
+    for _ in 0..194u64 { tick(mut m, Controls {}) }
+    assert m.fighters[1].life == 100
+    assert m.fighters[1].deaths == 1 && m.fighters[1].safety > 0
+}
+
+test "walls block explosion damage, rocket jump kicks upward" {
+    let m = new_match(0, 1, 0, 1, 5, 80)
+    m.fighters[0].safety = 0
+    m.fighters[1].p = math.Vec3.new(5.5, 0.0, -4.0)
+    let p = math.Vec3.new(5.5, 1.3, -7.3)
+    let r = Missile { origin: p, dir: math.Vec3.Z, owner: 0, power: false }
+    explosion(mut m, r, p)
+    assert m.fighters[1].shield == 20
+    m.fighters[0].gun = ROCKET
+    shot(mut m, 0, math.Vec3.NEG_Y)
+    for _ in 0..8u64 { fly(mut m) }
+    assert m.rockets.is_empty()
+    assert m.fighters[0].v.y > 12.0 && m.fighters[0].life > 0
+}
+
+test "navigation and pickups use both floors" {
+    let m = new_match(0, 0, 1, 3, 8, 41)
+    let src = math.Vec3.new(1.0, 0.0, -7.0)
+    let goal = math.Vec3.new(0.0, 3.6, 1.0)
+    let wp = waypoint(mut m.nav, src, goal)
+    assert wp != goal
+    m.fighters[0].p = goal
+    collect(mut m, 0)
+    assert m.fighters[0].power == 1200
+    assert m.arena.drops[8].respawn > 0
+}
+
+test "duel and one hit modes" {
+    let m = new_match(1, 1, 1, 5, 5, 65)
+    assert m.fighters.len() == 2
+    m = new_match(2, 2, 1, 3, 1, 65)
+    assert m.fighters.len() == 4 && m.fighters[0].gun == LANCE
+    shot(mut m, 0, math.Vec3.Z)
+    assert m.winner == 0
+}
+
+test "fighters finish matches on every map and stay inside their bounds" {
+    for k in 0..3u32 {
+        let m = new_match(k, 0, 1, 3, 5, 550 + k.to_u64())
+        for _ in 0..21600u64 {
+            tick(mut m, Controls { forward: 1.0, side: -0.5, yaw: 0.013, fire: true })
+            m.sounds.clear()
+            for f in m.fighters {
+                assert f.p.y >= -0.001 && f.p.y < 24.0
+                assert f.p.is_finite() && f.v.is_finite()
+                assert can_stand(m.arena, f.p)
+            }
+            if m.winner >= 0 { break }
+        }
+        assert m.winner >= 0
+    }
+}

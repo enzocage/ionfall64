@@ -1,0 +1,102 @@
+namespace ionfall64
+
+priv struct Game {
+    battle: Match
+    video: Raster
+    metric: Vec<u32>
+}
+
+@export("ion_init")
+pub fn init(art: [u8]) -> u64 {
+    if art.len() != DATA_SIZE { return 0 }
+    let g = Game { battle: new_match(0, 0, 1, 3, 10, 64), video: raster(art), metric: distances() }
+    match std.hot.try_box_new(move g) {
+        .Ok(handle) => handle,
+        .Err(_) => 0
+    }
+}
+
+@export("ion_start")
+pub fn start(handle: u64, map_id: u32, mode: u32, skill: u32, bots: u32, limit: i32, seed: u32) {
+    let .Some(g) = std.hot.try_box_take<Game>(handle) else { return }
+    g.battle = new_match(map_id % 3, mode % 3, skill % 3, bots, std.num.clamp(limit, 1, 99), seed.to_u64())
+    let _ = std.hot.try_box_put(handle, move g)
+}
+
+@export("ion_step")
+pub fn advance(handle: u64, flags: i32, weapon: i32, turn: f32, tilt: f32, forward: f32, side: f32) -> i32 {
+    let .Some(g) = std.hot.try_box_take<Game>(handle) else { return -2 }
+    let cmd = Controls { yaw: turn, pitch: tilt, forward, side, jump: (flags & 1) != 0,
+        fire: (flags & 2) != 0, weapon }
+    tick(mut g.battle, cmd)
+    let winner = g.battle.winner
+    let _ = std.hot.try_box_put(handle, move g)
+    winner
+}
+
+@export("ion_frame")
+pub fn frame(handle: u64, mut target: [u8], flags: i32) {
+    if target.len() < 10000 { return }
+    let .Some(g) = std.hot.try_box_take<Game>(handle) else { return }
+    let cam = view_of(g.battle)
+    world(mut g.video, cam, g.battle.arena)
+    actors(mut g.video, cam, g.battle)
+    if g.battle.fighters[0].dead == 0 { hand(mut g.video, g.battle.fighters[0]) }
+    hud(mut g.video, g.battle, flags)
+    multicolor(g.video.pixels, mut target, 880, g.metric)
+    hires(g.video.hud, mut target)
+
+    let _ = std.hot.try_box_put(handle, move g)
+}
+
+@export("ion_bitmap")
+pub fn bitmap(handle: u64, source: [u8], mut target: [u8]) {
+    if source.len() < 32000 || target.len() < 10000 { return }
+    let .Some(g) = std.hot.try_box_take<Game>(handle) else { return }
+    multicolor(source, mut target, 1000, g.metric)
+    let _ = std.hot.try_box_put(handle, move g)
+}
+
+@export("ion_sound")
+pub fn audio_events(handle: u64, mut out: [f32]) -> u32 {
+    let .Some(g) = std.hot.try_box_take<Game>(handle) else { return 0 }
+    let n = std.num.min(g.battle.sounds.len(), out.len() / 3)
+    for i in 0..n {
+        let s = g.battle.sounds[i]
+        out[i * 3] = s.id.to_f32()
+        out[i * 3 + 1] = s.pan
+        out[i * 3 + 2] = s.level
+    }
+    g.battle.sounds.clear()
+    let _ = std.hot.try_box_put(handle, move g)
+    n.to_u32()
+}
+
+@export("ion_stats")
+pub fn status(handle: u64, mut out: [i32]) {
+    if out.len() < 32 { return }
+    let .Some(g) = std.hot.try_box_take<Game>(handle) else { return }
+    let m = g.battle
+    out[0] = m.ticks
+    out[1] = m.winner
+    out[2] = m.fighters.len().to_i32()
+    out[3] = m.limit
+    out[4] = m.fired
+    out[5] = m.hits
+    out[6] = m.peak
+    out[7] = m.fighters[0].dead
+    out[8] = m.fighters[0].life
+    out[9] = m.fighters[0].shield
+    out[10] = m.fighters[0].gun.to_i32()
+    out[11] = m.fighters[0].power
+    out[12] = (m.fighters[0].p.x * 100.0).to_i32()
+    out[13] = (m.fighters[0].p.y * 100.0).to_i32()
+    out[14] = (m.fighters[0].p.z * 100.0).to_i32()
+    out[15] = m.fighters[0].hurt
+    out[28] = m.fighters[0].hit
+    for i in 0..m.fighters.len() {
+        out[16 + i * 2] = m.fighters[i].frags
+        out[17 + i * 2] = m.fighters[i].deaths
+    }
+    let _ = std.hot.try_box_put(handle, move g)
+}

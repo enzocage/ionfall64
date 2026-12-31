@@ -1,0 +1,155 @@
+namespace ionfall64
+
+priv fn name_of(id: u64) -> str {
+    match id {
+        0 => "DU",
+        1 => "ROST",
+        2 => "VIPER",
+        3 => "NOVA",
+        4 => "FROST",
+        _ => "FUNKE"
+    }
+}
+
+priv fn gun_name(id: u64) -> str {
+    match id {
+        0 => "PULS",
+        1 => "SCHROT",
+        2 => "RAKETE",
+        _ => "LANZE"
+    }
+}
+
+priv fn rect(mut pixels: Vec<u8>, pitch: u64, x: u64, y: u64, w: u64, h: u64, color: u8) {
+    for j in 0..h {
+        for k in 0..w {
+            pixels[(y + j) * pitch + x + k] = color
+        }
+    }
+}
+
+priv fn txt(mut pixels: Vec<u8>, pitch: u64, art: [u8], x: u64, y: u64, word: str, color: u8, size: u64) {
+    for i in 0..word.len() {
+        let start = LETTERS + (word.byte(i) & 127).to_u64() * 8
+        for line in 0..7u64 {
+            let b = art[start + line]
+            for bit in 0..5u64 {
+                if (b & (16u8 >> bit.to_u8())) == 0 { continue }
+                let u = x + (i * 6 + bit) * size
+                if u + size > pitch { continue }
+                rect(mut pixels, pitch, u, y + line * size, size, size, color)
+            }
+        }
+    }
+}
+
+priv fn hud_label(mut r: Raster, x: u64, title: str, value: str, ink: u8) {
+    txt(mut r.hud, 320, r.art, x, 1, title, 15, 1)
+    txt(mut r.hud, 320, r.art, x, 9, value, ink, 2)
+}
+
+priv fn status_bar(mut r: Raster, m: Match) {
+    let f = m.fighters[0]
+    for v in mut r.hud { v = 0 }
+    let hp: u8 = if f.life < 30 && m.ticks % 60 < 30 { 7 } else { 10 }
+    // Heart, shield, weapon cell, target. Align to hires color boundaries.
+    for y in 0..8u64 {
+        let masks: [u8; 8] = [0x00,0x66,0xff,0xff,0x7e,0x3c,0x18,0x00]
+        let armor: [u8; 8] = [0x3c,0xff,0x9f,0x9f,0x5e,0x7e,0x3c,0x18]
+        let ammo: [u8; 8] = [0x24,0x24,0x7e,0x7e,0x5a,0x7e,0,0x7e]
+        for x in 0..8u64 {
+            let mask = 128u8 >> x.to_u8()
+            if masks[y] & mask != 0 { rect(mut r.hud, 320, 8 + x * 2, 6 + y * 2, 2, 2, hp) }
+            if armor[y] & mask != 0 { rect(mut r.hud, 320, 72 + x * 2, 6 + y * 2, 2, 2, 3) }
+            if ammo[y] & mask != 0 { rect(mut r.hud, 320, 136 + x * 2, 6 + y * 2, 2, 2, 7) }
+        }
+    }
+    hud_label(mut r, 26, "LEBEN", "${f.life}", 1)
+    hud_label(mut r, 90, "PANZER", "${f.shield}", 3)
+    let count = if f.gun == RIFLE || m.mode == INSTA { "--" } else { "${f.ammo[f.gun]}" }
+    hud_label(mut r, 156, gun_name(f.gun), count, 7)
+    let score = "${f.frags}/${m.limit}"
+    hud_label(mut r, 201, "FRAGS", score, 13)
+    let remaining = std.num.max(0, (36000 - m.ticks + 119) / 120)
+    let sec = remaining % 60
+    hud_label(mut r, 266, "ZEIT", "${remaining / 60}:${sec / 10}${sec % 10}", 1)
+    for x in [65u64, 129u64, 195u64, 260u64] {
+        rect(mut r.hud, 320, x, 4, 1, 17, 11)
+    }
+}
+
+priv fn caption(mut r: Raster, y: u64, word: str, color: u8) {
+    let w = std.num.min(156u64, word.len() * 6)
+    let x = 80 - w / 2
+    rect(mut r.pixels, WIDTH, x - 2, y - 2, w + 4, 11, 0)
+    txt(mut r.pixels, WIDTH, r.art, x, y, word, color, 1)
+}
+
+priv fn leaderboard(mut r: Raster, m: Match) {
+    let height = 37 + m.fighters.len() * 13
+    let y = 88 - height / 2
+    rect(mut r.pixels, WIDTH, 11, y, 138, height, 0)
+    rect(mut r.pixels, WIDTH, 11, y, 138, 1, 3)
+    rect(mut r.pixels, WIDTH, 11, y + height - 1, 138, 1, 6)
+    txt(mut r.pixels, WIDTH, r.art, 19, y + 6, "NAME     FRAGS   TOT", 3, 1)
+    let rank: [u64; 6] = [0,1,2,3,4,5]
+    for i in 0..m.fighters.len() {
+        for j in (i + 1)..m.fighters.len() {
+            if m.fighters[rank[j]].frags > m.fighters[rank[i]].frags {
+                let t = rank[j]
+                rank[j] = rank[i]
+                rank[i] = t
+            }
+        }
+        let id = rank[i]
+        let ink: u8 = if id == 0 { 7 } else { 1 }
+        let line = y + 20 + i * 13
+        txt(mut r.pixels, WIDTH, r.art, 19, line, name_of(id), ink, 1)
+        txt(mut r.pixels, WIDTH, r.art, 80, line, "${m.fighters[id].frags}", ink, 1)
+        txt(mut r.pixels, WIDTH, r.art, 125, line, "${m.fighters[id].deaths}", ink, 1)
+    }
+    caption(mut r, y + height - 12, "ZIEL  ${m.limit} FRAGS", 15)
+}
+
+priv fn hud(mut r: Raster, m: Match, flags: i32) {
+    let f = m.fighters[0]
+    status_bar(mut r, m)
+    if f.hurt > 5 {
+        let s = m.hit_angle.sin()
+        let c = m.hit_angle.cos()
+        let x = (78.0 + s * 24.0).to_u64()
+        let y = (87.0 - c * 34.0).to_u64()
+        rect(mut r.pixels, WIDTH, x, y, 4, 3, 10)
+        if f.hurt > 20 {
+            let side: u64 = if s > 0.0 { 157 } else { 0 }
+            rect(mut r.pixels, WIDTH, side, 32, 3, 112, 2)
+        }
+    }
+    if (flags & 1) != 0 {
+        leaderboard(mut r, m)
+        return
+    }
+    if f.dead > 0 {
+        let by = if f.killer == 0 { "EIGENTREFFER" } else { "ERLEGT VON ${name_of(f.killer)}" }
+        caption(mut r, 72, by, 10)
+        caption(mut r, 90, "RESPAWN ${(f.dead + 119) / 120}", 1)
+        return
+    }
+    if m.notice_age > 0 {
+        if m.notice == 7 {
+            caption(mut r, 12, "${name_of(m.killed)} ERLEGT", 7)
+        } else {
+            let text = match m.notice {
+                4 => "MEDIPACK",
+                5 => "PANZERUNG",
+                6 => "IONENKERN  X2",
+                _ => "${gun_name(m.notice.to_u64())} +"
+            }
+            caption(mut r, 12, text, 13)
+        }
+    }
+    if f.power > 0 {
+        caption(mut r, 158, "X2  ${(f.power + 119) / 120}", 3)
+    }
+    if (flags & 2) != 0 { caption(mut r, 30, "REPLAY", 10) }
+}

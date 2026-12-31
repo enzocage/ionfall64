@@ -1,0 +1,116 @@
+namespace ionfall64
+
+// A cell stores separate nodes above and below bridges. Links are directional
+// so a bot can drop from a ledge but must take the stairs or a pad to return.
+priv const PLANE: u64 = 1681
+priv const NO_NODE: u64 = 3362
+
+priv struct Node {
+    p: math.Vec3 = math.Vec3.ZERO
+    valid: bool = false
+    edges: [u64; 9] = [NO_NODE; 9]
+    degree: u64 = 0
+}
+
+priv struct Routes {
+    grid: Vec<Node>
+    queue: Vec<u64>
+    prev: Vec<u64>
+}
+
+priv fn nearest(grid: [Node], p: math.Vec3) -> u64 {
+    let best = NO_NODE
+    let dist = NOTHING
+    for i in 0..grid.len() {
+        let n = grid[i].p
+        if !grid[i].valid { continue }
+        let d = n.distance_sq(p)
+        if d < dist {
+            dist = d
+            best = i
+        }
+    }
+    best
+}
+
+priv fn link(mut n: Node, j: u64) {
+    if n.degree < 9 {
+        n.edges[n.degree] = j
+        n.degree += 1
+    }
+}
+
+priv fn survey(a: Arena) -> Routes {
+    let grid = Vec.filled(NO_NODE, Node {})
+    for cell in 0..PLANE {
+        let x = (cell % 41).to_f32() - 20.0
+        let z = (cell / 41).to_f32() - 20.0
+        if x.abs() >= a.blocks[0].hi.x || z.abs() >= a.blocks[0].hi.z { continue }
+        for b in a.blocks {
+            let p = math.Vec3.new(x, b.hi.y, z)
+            if p.y > 3.61 || !over(p, b, 0.0) || !can_stand(a, p) { continue }
+            let idx = if grid[cell].valid { cell + PLANE } else { cell }
+            grid[idx].p = p
+            grid[idx].valid = true
+        }
+    }
+    let offsets: [i32; 8] = [-1, 1, -41, 41, -42, -40, 40, 42]
+    for i in 0..grid.len() {
+        if !grid[i].valid { continue }
+        let pos = grid[i].p
+        for pad in a.pads {
+            if pos.distance_sq(pad.p) < 1.36 {
+                let to = pad.p.add(math.Vec3.new(pad.kick.x * 0.86, 3.6, pad.kick.z * 0.86))
+                let j = nearest(grid, to)
+                link(mut grid[i], j)
+            }
+        }
+        if grid[i].degree > 0 { continue }
+        for off in offsets {
+            let cell = ((i % PLANE).to_i32() + off).to_u64()
+            for j in [cell, cell + PLANE] {
+                if !grid[j].valid { continue }
+                let dest = grid[j].p
+                let dh = dest.y - pos.y
+                if dh < 1.48 {
+                    let mid = pos.lerp(dest, 0.5)
+                    mid.y = pos.y.max(dest.y)
+                    if can_stand(a, mid) { link(mut grid[i], j) }
+                }
+            }
+        }
+    }
+    Routes { grid, queue: Vec.with_capacity(NO_NODE), prev: Vec.filled(NO_NODE, NO_NODE) }
+}
+
+priv fn waypoint(mut nav: Routes, start: math.Vec3, end: math.Vec3) -> math.Vec3 {
+    let src = nearest(nav.grid, start)
+    let goal = nearest(nav.grid, end)
+    if src == goal || goal == NO_NODE || src == NO_NODE { return end }
+    for p in mut nav.prev { p = NO_NODE }
+    nav.prev[src] = src
+    nav.queue.clear()
+    nav.queue.push(src)
+    let cursor: u64 = 0
+    while cursor < nav.queue.len() && nav.prev[goal] == NO_NODE {
+        let id = nav.queue[cursor]
+        cursor += 1
+        for k in 0..nav.grid[id].degree {
+            let j = nav.grid[id].edges[k]
+            if j < NO_NODE && nav.prev[j] == NO_NODE {
+                nav.prev[j] = id
+                nav.queue.push(j)
+            }
+        }
+    }
+    if nav.prev[goal] == NO_NODE { return end }
+    let next = goal
+    // Aim two grid squares ahead, keeping the node on a launch pad.
+    while nav.prev[next] != src && nav.prev[nav.prev[next]] != src {
+        next = nav.prev[next]
+    }
+    if nav.grid[nav.prev[next]].degree == 1 && nav.prev[next] != src {
+        next = nav.prev[next]
+    }
+    nav.grid[next].p
+}

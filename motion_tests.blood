@@ -1,0 +1,53 @@
+namespace ionfall64
+
+test "starting points are reachable and have headroom" {
+    for k in 0..3u32 {
+        let a = level(k)
+        for spawn in a.starts {
+            assert can_stand(a, spawn.p)
+            assert floor_at(a, spawn.p) == spawn.p.y
+        }
+        for d in a.drops {
+            assert can_stand(a, d.p)
+            assert floor_at(a, d.p) == d.p.y
+        }
+    }
+}
+
+test "walk underneath or climb on top of bridge" {
+    let a = level(0)
+    let f = Fighter { p: math.Vec3.new(0.0, 0.0, -6.0) }
+    for _ in 0..140u64 { let _ = walk(mut f, a, math.Vec3.Z, false, 9.0) }
+    assert f.p.z > 3.0
+    assert f.p.y == 0.0
+    f = Fighter { p: math.Vec3.new(10.5, 0.0, -14.0) }
+    for _ in 0..190u64 { let _ = walk(mut f, a, math.Vec3.Z, false, 9.0) }
+    assert f.p.y > 3.59
+    assert f.p.z > -1.0
+}
+
+test "launch pads lift the fighter to the upper deck" {
+    for i in 0..3u32 {
+        let a = level(i)
+        for pad in a.pads {
+            let f = Fighter { p: pad.p }
+            let n = walk(mut f, a, math.Vec3.ZERO, false, 9.0)
+            assert n == 9
+            assert f.v.y > 10.0
+            for _ in 0..110u64 { let _ = walk(mut f, a, math.Vec3.ZERO, false, 9.0) }
+            assert f.ground
+            assert f.p.y > 3.59
+        }
+    }
+}
+
+test "shot traces stop at walls but pass under catwalks" {
+    let a = level(0)
+    let o = math.Vec3.new(0.0, 1.4, -10.0)
+    assert clear_path(a, o, math.Vec3.new(0.0, 1.4, 10.0))
+    assert !clear_path(a, o, math.Vec3.new(0.0, 3.8, 0.0))
+    assert wall_hit(a, o, math.Vec3.Z) > 24.0
+    assert wall_hit(a, o, math.Vec3.NEG_Y) == 1.4
+    assert wall_hit(a, o, math.Vec3.Y) == NOTHING
+    assert body_hit(Fighter {}, o, math.Vec3.Z) < 10.0
+}

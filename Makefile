@@ -18,3 +18,5 @@ build/ionfall.prg: hardware/ionfall.asm $(wildcard assets/sr*) | build
 	64tass -a -B -o $@ $<
 build/chargen.bin: tools/charset.py | build
 	python3 $<
+build/atlas.bin: tools/art.mjs tools/pixels.mjs tools/glyphs.mjs tools/world.mjs tools/sprites.mjs | build
+	node tools/art.mjs

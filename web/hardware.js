@@ -18,8 +18,12 @@ class Computer {
     for (let i=0; i<24 && this.phase!==3; ++i) this.e.frame(0);
     if (this.phase!==3) throw Error('6510 boot failed');
   }
-  dma(packet, hud) {
+  begin(joystick, hud, reticle=1) {
+    this.ram[0x2a4]=hud ? reticle : 0;
     this.ram[0x2a3]=hud ? 1 : 0;
+    return this.e.input(joystick);
+  }
+  dma(packet) {
     this.ram.set(packet.subarray(0,8000),0x6000);
     this.ram.set(packet.subarray(8000,9000),0x4400);
     this.color.set(packet.subarray(9000,10000));

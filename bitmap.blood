@@ -1,0 +1,102 @@
+namespace ionfall64
+
+// A VIC-II bitmap consumes 8000 bytes, plus 1000 bytes each of screen and
+// color RAM. In multicolor, every 4x8 tile can keep three colors and black.
+// Resolve occasional overflows by a weighted palette distance lookup.
+priv const INK: [u32; 16] = [
+    0x000000, 0xffffff, 0x813338, 0x75cec8, 0x8e3c97, 0x56ac4d, 0x2e2c9b, 0xedf171,
+    0x8e5029, 0x553800, 0xc46c71, 0x4a4a4a, 0x7b7b7b, 0xa9ff9f, 0x706deb, 0xb2b2b2
+]
+
+priv fn distances() -> Vec<u32> {
+    let v = Vec.filled<u32>(256, 0)
+    for i in 0..16u64 {
+        for j in 0..16u64 {
+            let red = (INK[i] >> 16).to_i32() - (INK[j] >> 16).to_i32()
+            let green = ((INK[i] >> 8) & 255).to_i32() - ((INK[j] >> 8) & 255).to_i32()
+            let blue = (INK[i] & 255).to_i32() - (INK[j] & 255).to_i32()
+            v[i * 16 + j] = (red * red * 3 + green * green * 5 + blue * blue * 2).to_u32()
+        }
+    }
+    v
+}
+
+priv fn multicolor(source: [u8], mut dest: [u8], cells: u64, metric: [u32]) {
+    let weight: [u32; 16] = [0, 7, 3, 5, 3, 3, 2, 6, 3, 2, 5, 2, 2, 6, 4, 3]
+    for i in 0..cells {
+        let start = (i / 40) * 1280 + (i % 40) * 4
+        let freq: [u32; 16] = [0; 16]
+        let index: [u8; 16] = [0; 16]
+        let list: [u8; 16] = [0; 16]
+        let n: u64 = 0
+        for y in 0..8u64 {
+            let row = start + y * 160
+            for x in 0..4u64 {
+                let col = (source[row + x] & 15).to_u64()
+                if col == 0 { continue }
+                if freq[col] == 0 {
+                    n += 1
+                    list[n] = col.to_u8()
+                    index[col] = n.to_u8()
+                }
+                freq[col] += weight[col]
+            }
+        }
+        if n > 3 {
+            for j in 1..4u64 {
+                let best = j
+                for k in (j + 1)..=n {
+                    if freq[list[k].to_u64()] > freq[list[best].to_u64()] { best = k }
+                }
+                let c = list[best]
+                list[best] = list[j]
+                list[j] = c
+                index[c.to_u64()] = j.to_u8()
+            }
+            for j in 4..=n {
+                let c = list[j].to_u64()
+                let best: u64 = 0
+                let score = metric[c * 16]
+                for k in 1..4u64 {
+                    let dist = metric[c * 16 + list[k].to_u64()]
+                    if dist < score {
+                        best = k
+                        score = dist
+                    }
+                }
+                index[c] = best.to_u8()
+            }
+        }
+        dest[8000 + i] = (list[1] << 4) | list[2]
+        dest[9000 + i] = list[3]
+        for y in 0..8u64 {
+            let row = start + y * WIDTH
+            let a = index[(source[row] & 15).to_u64()]
+            let b = index[(source[row + 1] & 15).to_u64()]
+            let c = index[(source[row + 2] & 15).to_u64()]
+            let d = index[(source[row + 3] & 15).to_u64()]
+            dest[i * 8 + y] = (a << 6) | (b << 4) | (c << 2) | d
+        }
+    }
+}
+
+priv fn hires(hud: [u8], mut dest: [u8]) {
+    for cell in 0..120u64 {
+        let start = (cell / 40) * 2560 + (cell % 40) * 8
+        let ink: u8 = 0
+        for y in 0..8u64 {
+            let bits: u8 = 0
+            let row = start + y * 320
+            for x in 0..8u64 {
+                let color = hud[row + x]
+                if color != 0 {
+                    ink = color
+                    bits |= 128u8 >> x.to_u8()
+                }
+            }
+            dest[(880 + cell) * 8 + y] = bits
+        }
+        dest[8880 + cell] = ink << 4
+        dest[9880 + cell] = 0
+    }
+}
