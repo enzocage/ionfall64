@@ -27,6 +27,10 @@ function controls(app){
   });
   click('leave',fullscreen);click('power',()=>app.power());click('sound',audible);click('crt',scan);click('full',fullscreen);
   click('menu',()=>app.state==='title'?app.switchTo('options'):app.back());
+  on($('mapFile'),'change',e=>{
+    app.loadPaks(Array.from(e.target.files));
+    e.target.value='';
+  });
   on($('sidFile'),'change',e=>{
     app.openSong(e.target.files[0]);
     e.target.value='';
@@ -41,7 +45,7 @@ function controls(app){
     if(document.activeElement?.tagName==='BUTTON'&&(e.code==='Enter'||e.code==='Space'))return;
     const k=e.code;
     if(k==='Tab'&&app.state!=='play'&&app.state!=='replay')return;
-    if(!/^(Key[WASDPCFMXQEIJKLUOV]|ShiftRight|NumpadEnter|ControlLeft|ControlRight|Digit[1-4]|Numpad[1-4]|F1|F3|Arrow\w+|Enter|Space|Escape|Tab|Backspace)$/.test(k))return;
+    if(!/^(Key[WASDPCFMXQEIJKLUOV]|ShiftRight|NumpadEnter|ControlLeft|ControlRight|Digit[1-4]|Numpad[1-4]|F1|F3|F4|Arrow\w+|Enter|Space|Escape|Tab|Backspace)$/.test(k))return;
     e.preventDefault();
     if(e.repeat)return;
     enable();
@@ -60,6 +64,11 @@ function controls(app){
       return;
     }
     if(app.state==='boot'){if(k==='Space'||k==='Enter')app.skip();return;}
+    if(k==='F4'&&(app.state==='title'||app.state==='setup'||app.state==='library')){
+      if(app.state!=='library')app.switchTo('library',app.state);
+      else if(!app.converting)$('mapFile').click();
+      return;
+    }
     if(k==='F3'){app.studio();return;}
     if(k==='KeyP'&&(app.state==='play'||app.state==='pause'||app.state==='replay')){
       app.back();return;
@@ -79,7 +88,7 @@ function controls(app){
       if(k==='KeyO')app.gun2=5;
       if(k==='KeyQ')app.gun=-1;
       if(k==='KeyE')app.gun=5;
-      if(k.startsWith('Digit')||k.startsWith('Numpad'))app.gun=Number(k.at(-1));
+      if(k.startsWith('Digit')||/^Numpad[1-4]$/.test(k))app.gun=Number(k.at(-1));
       return;
     }
     if(['ArrowDown','KeyS'].includes(k))app.row(1);
@@ -124,6 +133,9 @@ function controls(app){
     }
     const [x,y]=local(e),i=app.menu.at(x,y);
     if(i<0){
+      if(app.state==='setup'&&y<75){
+        app.menu.index=0;app.activate(x<80?-1:1);return;
+      }
       if(y>184){
         if(app.state==='title')app.activate();
         else app.back();

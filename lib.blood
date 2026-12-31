@@ -128,3 +128,25 @@ pub fn load_scene(handle: u64, data: [f32], light: [u8], tiles: [u8],
     let _ = std.hot.try_box_put(handle, move g)
     1
 }
+
+// Menu photography uses map intermission cameras or normal spawn points.
+// It samples the same lighting and geometry as an active match.
+@export("ion_vista")
+pub fn vista(handle: u64, mut out: [u8], source: i32, yaw: f32, pitch: f32) {
+    if out.len() < WIDTH * ROWS { return }
+    let .Some(g) = std.hot.try_box_take<Game>(handle) else { return }
+    let arena = g.battle.arena
+    let intro = source < 0 && arena.mesh.active
+    let position = if intro { arena.mesh.preview }
+        else { arena.starts[std.num.max(0, source).to_u64() % arena.starts.len()] }
+    let cam = view_of(g.battle)
+    cam.eye = if intro { position.p } else { position.p.add(math.Vec3.Y.scale(EYE)) }
+    cam.yaw = position.yaw + yaw
+    cam.pitch = pitch + if intro { arena.mesh.tilt } else { 0.0 }
+    cam.right = sight(cam.yaw + std.f32.HALF_PI, 0.0)
+    cam.front = sight(cam.yaw, cam.pitch)
+    cam.up = cam.front.cross(cam.right)
+    world(mut g.video, cam, arena)
+    for i in 0..WIDTH * ROWS { out[i] = g.video.pixels[i] }
+    let _ = std.hot.try_box_put(handle, move g)
+}

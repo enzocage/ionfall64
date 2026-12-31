@@ -8,18 +8,21 @@ const DEFAULTS={voice:1,map:0,mode:0,skill:1,bots:3,limit:1,crt:1,muted:0,music:
 const MAX={voice:3,map:5,mode:3,skill:2,bots:5,limit:3,crt:1,muted:1,music:10,effects:10,
   sense:10,boot:2,logo:1,invert:1,assist:1};
 function preferences(){
-  const cfg={...DEFAULTS};
+  const cfg={...DEFAULTS,map:MAPS.length>6?6:0};
   try {
     const saved=JSON.parse(localStorage.getItem('ionfall.64')||'{}');
     for(const k of Object.keys(DEFAULTS)){
+      if(k==='map')continue;
       if(Number.isInteger(saved[k]) && saved[k]>=0 && saved[k]<=MAX[k])cfg[k]=saved[k];
     }
+    if(saved.level&&MAPS.includes(saved.level))cfg.map=MAPS.indexOf(saved.level);
+    else if(MAPS.length===6&&Number.isInteger(saved.map)&&saved.map>=0&&saved.map<=5)cfg.map=saved.map;
     cfg.bots=Math.max(1,cfg.bots);cfg.sense=Math.max(1,cfg.sense);
   } catch{}
   return cfg;
 }
 function savePreferences(cfg){
-  try{localStorage.setItem('ionfall.64',JSON.stringify(cfg));}catch{}
+  try{localStorage.setItem('ionfall.64',JSON.stringify({...cfg,level:MAPS[cfg.map]}));}catch{}
 }
 
 class DisplayMenu {
@@ -60,7 +63,7 @@ class DisplayMenu {
     for(let k=0;k<6;k++)this.rect(x+k,y+k,1,12-k*2,k===0?1:7);
   }
   goto(name,cfg,returnTo='title',index=0){
-    this.page=name;this.back=returnTo;this.index=index;
+    this.page=name;this.back=returnTo;this.index=index;this.previewMap=-1;
     this.rows=[];
     const row=(y,h,label,key,values=null,min=0)=>this.rows.push({y,h,label,key,values,min});
     switch(name){
@@ -69,13 +72,19 @@ class DisplayMenu {
         row(89+i*18,18,label,['play','setup','options','help','intro'][i]));
       break;
     case 'setup':
-      row(39,18,'KARTE','map',MAPS);
-      row(57,18,'MODUS','mode',MODES);
-      if(cfg.mode!==1&&cfg.mode!==3)row(75,18,'BOTS','bots',[0,1,2,3,4,5],1);
-      if(cfg.mode!==3)row(93,18,'STUFE','skill',['LEICHT','NORMAL','HART']);
-      row(111,18,'FRAGS','limit',LIMITS);
-      row(142,17,'SPIELEN','play');
-      row(161,16,'ZURuCK','back');
+      row(67,14,'KARTE','map',MAPS);
+      row(81,14,'MODUS','mode',MODES);
+      if(cfg.mode!==1&&cfg.mode!==3)row(95,14,'BOTS','bots',[0,1,2,3,4,5],1);
+      if(cfg.mode!==3)row(109,14,'STUFE','skill',['LEICHT','NORMAL','HART']);
+      row(123,14,'FRAGS','limit',LIMITS);
+      row(139,15,'SPIELEN','play');
+      row(154,15,'PK3 LADEN','library');
+      row(169,15,'ZURuCK','back');
+      break;
+    case 'library':
+      row(131,17,'PK3 / ZIP LADEN','openMap');
+      row(148,17,'ARENA','setup');
+      row(165,17,'ZURuCK','back');
       break;
     case 'options':{
       const yes=['AUS','EIN'],number=[0,1,2,3,4,5,6,7,8,9,10];
@@ -159,15 +168,51 @@ class DisplayMenu {
     this.rect(x,5,label.length*6+6,19,0);
     this.center(8,label,3,2);
   }
+  scenery(state,time){
+    const map=state.cfg.map,g=state.game;
+    if(this.previewMap!==map){
+      g.start(map,0,1,1,10,64);
+      this.previewMap=map;
+      this.since=time;
+    }
+    const pack=g.maps[map-6],phase=(time-this.since)*.0004;
+    const px=g.vista(-1,Math.sin(phase)*.24,pack?0:.1);
+    // A letterboxed pan through the original intermission camera.
+    for(let i=0;i<56;i++){
+      const row=(Math.floor(i*1.52)+41)*160;
+      this.buf.set(px.subarray(row+4,row+156),i*160+4+4*160);
+    }
+    this.rect(4,3,152,1,6);
+    this.rect(4,60,152,1,14);
+    const title=pack?.title||MAPS[map];
+    this.rect(77-title.length*3,53,6+title.length*6,12,0);
+    this.center(56,title,1);
+    const ordinal=(map+1)+'/'+MAPS.length;
+    this.rect(8,7,ordinal.length*6+5,11,0);
+    this.text(11,9,ordinal,3);
+  }
+  library(state){
+    const g=state.game,names=new Set(g.maps.flatMap(m=>m.names));
+    let matched=0;
+    for(const n of names)if(g.tiles.has(n))matched++;
+    this.center(34,'DATEIEN BLEIBEN LOKAL',13);
+    this.text(10,52,'KARTEN',15);this.text(104,52,''+g.maps.length+' BSP',3);
+    this.text(10,65,'MATERIAL',15);this.text(104,65,matched+'/'+names.size,3);
+    this.center(83,'PAK0.PK3 FuR TEXTUREN',1);
+    this.center(96,'ODER UPDATE ALS ZIP',1);
+    this.center(113,(state.loadNote||'').slice(0,23),state.loadError?10:7);
+  }
   paint(state,time){
     const {cfg,summary}=state;
     if(this.page==='title'){
       this.title(time);
       return this.buf;
     }
-    this.header(({studio:'SID-STUDIO',options:'OPTIONEN',setup:'ARENA',pause:'PAUSE',help:'STEUERUNG',
+    this.header(({library:'PK3-DATEN',studio:'SID-STUDIO',options:'OPTIONEN',setup:'ARENA',pause:'PAUSE',help:'STEUERUNG',
       rules:'SPIELREGELN',result:summary?.[1]===6?'UNENTSCHIEDEN':state.duo&&summary?'SIEG  P'+(summary[1]+1):summary?.[1]===0?'SIEG!':'RUNDE VORBEI'})[this.page]);
-    if(this.page==='studio'){
+    if(this.page==='library')this.library(state);
+    else if(this.page==='setup')this.scenery(state,time);
+    else if(this.page==='studio'){
       const addr=state.pc.e.counter().toString(16).padStart(4,'0').toUpperCase();
       this.text(9,32,'6510  $'+addr,15);
       this.text(100,32,'RAM 8 GIB',15);
@@ -205,7 +250,7 @@ class DisplayMenu {
        '1 PULS    UNBEGRENZT','2 SCHROT  NAHKAMPF','3 RAKETE  FLaCHENSCHADEN','4 LANZE   PRaZISION',
        'KERN GIBT 10 S. DOPPELT','INSTAGIB  EIN TREFFER','DUELL     1 GEGEN 1'].forEach((v,i)=>this.text(8,34+i*13,v,i===0||i===6?3:15));
     }else if(this.page==='pause'){
-      this.center(34,MAPS[cfg.map]+' / '+MODES[cfg.mode],15);
+      this.center(34,MAPS[cfg.map]+' '+MODES[cfg.mode],15);
       this.center(169,'ESC  WEITER',3);
     }else if(this.page==='result'&&summary){
       const s=summary;
@@ -227,6 +272,11 @@ class DisplayMenu {
       if(key!=='bots'||cfg.mode!==1){
         this.text(16,py,label,hot?7:15,single?2:1);
       }
+      if(key==='library')this.text(134,py,'F4',14);
+      if(this.page==='setup'&&key==='play'){
+        this.rect(16,137,129,1,6);
+        for(let t=0;t<3;t++)this.text(122+t*8,py,'>',hot?7:3);
+      }
       if(key==='track'){
         const val=state.song?state.song.track+'/'+state.song.count:'1/1';
         this.text(146-6*val.length,py,val,hot?7:3);
@@ -243,11 +293,11 @@ class DisplayMenu {
       }
     }
     if(this.page==='setup'&&cfg.mode===3){
-      this.text(16,80,'P1   WASD / MAUS',3);
-      this.text(16,96,'P2   IJKL / GAMEPAD',10);
+      this.text(16,98,'P1   WASD / MAUS',3);
+      this.text(16,112,'P2   IJKL / GAMEPAD',10);
     }
     if(this.page==='setup'&&cfg.mode===1){
-      this.text(16,80,'BOTS',12); this.text(134,80,'1',12);
+      this.text(16,98,'BOTS',12); this.text(140,98,'1',12);
     }
     this.rect(4,186,152,1,6);
     this.center(190,(this.selected?.values||this.selected?.key==='track')?'<> aNDERN    ESC ZURuCK':'^v WAHL   RETURN OK',14);

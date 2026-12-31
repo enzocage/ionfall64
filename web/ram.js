@@ -18,16 +18,24 @@ class RamBoard {
   };
   put(address, data) {
     if (address < 0 || data.length + address > RamBoard.size) throw RangeError('RAM');
-    for (const byte of data) {
-      this.write(Math.floor(address / 256), address & 255, byte);
-      address++;
+    if(!data.subarray)data=Uint8Array.from(data);
+    for(let i=0;i<data.length;){
+      const number=Math.floor(address/65536),offset=address&65535;
+      let bank=this.banks.get(number);
+      if(!bank){bank=new Uint8Array(65536);this.banks.set(number,bank);}
+      const n=Math.min(data.length-i,65536-offset);
+      bank.set(data.subarray(i,i+n),offset);
+      address+=n;i+=n;
     }
   }
   get(address, length) {
     if (address < 0 || length + address > RamBoard.size) throw RangeError('RAM');
     const data = new Uint8Array(length);
-    for (let i=0; i<length; i++, address++) {
-      data[i] = this.read(Math.floor(address / 256), address & 255);
+    for(let i=0;i<length;){
+      const bank=this.banks.get(Math.floor(address/65536)),offset=address&65535;
+      const n=Math.min(length-i,65536-offset);
+      if(bank)data.set(bank.subarray(offset,offset+n),i);
+      address+=n;i+=n;
     }
     return data;
   }

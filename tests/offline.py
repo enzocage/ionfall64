@@ -68,6 +68,7 @@ def desktop(browser):
     k.press("c")
     p.mouse.click(*point(p, 26, 113))
     state(p, "setup")
+    snapshot(p, "setup")
     k.press("ArrowRight")
     assert "RELAIS" in p.locator("#announce").text_content()
     k.press("ArrowLeft")
@@ -159,9 +160,10 @@ def mobile(browser):
     print("Touch offline · five screen sizes, boot skip, all pads, fullscreen and exit")
 
 
-with sync_playwright() as pw:
-    chrome = pw.chromium.launch(executable_path=which("chromium"))
-    desktop(chrome)
-    mobile(chrome)
-    chrome.close()
-    assert not errors, errors
+if __name__ == "__main__":
+    with sync_playwright() as pw:
+        chrome = pw.chromium.launch(executable_path=which("chromium"))
+        desktop(chrome)
+        mobile(chrome)
+        chrome.close()
+        assert not errors, errors

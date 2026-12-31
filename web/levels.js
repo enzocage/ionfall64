@@ -8,6 +8,11 @@ function buildScene(raw,id){
   const scene=compileSurface(bsp);
   compileEntities(scene,bsp);
   compileRoutes(scene);
+  // Pick a real spawn with a long initial sightline for the human slot.
+  const first=({'pro-q3dm6':5,'pro-q3tourney2':3,q3dm9:1})[id]||0;
+  if(first&&first<scene.starts.length){
+    [scene.starts[0],scene.starts[first]]=[scene.starts[first],scene.starts[0]];
+  }
   const title=(bsp.entities[0].message||id).replace(/\^[0-9]/g,'').toUpperCase().replace(/[^A-Z0-9 '.-]/g,'').trim().slice(0,23);
   const theme=id.includes('tourney6')?4:id.includes('tourney4')?1:id.includes('dm13')?5:3;
   const counts=Object.keys(SCENE_LAYOUT).map(k=>scene[k].length);

@@ -18,7 +18,7 @@ class Engine {
     const pack=this.maps[map-6];
     if(!pack)throw Error('KARTE FEHLT');
     const ink=tileBank(pack,this.atlas,this.tiles);
-    const e=this.e,raw=pack.bytes;
+    const e=this.e,raw=pack.bytes||this.reu.get(pack.address,pack.size);
     const ptr=e.blood_alloc(raw.length,16),tx=e.blood_alloc(ink.length,16);
     try{
       new Uint8Array(e.memory.buffer,ptr,raw.length).set(raw);
@@ -44,6 +44,10 @@ class Engine {
   draw(flags=0) {
     this.e.ion_frame(this.handle,this.packet,10000,flags);
     return new Uint8Array(this.e.memory.buffer,this.packet,10000);
+  }
+  vista(source=-1,yaw=0,pitch=0){
+    this.e.ion_vista(this.handle,this.screen,32000,source,yaw,pitch);
+    return new Uint8Array(this.e.memory.buffer,this.screen,160*176);
   }
   bitmap(pixels) {
     new Uint8Array(this.e.memory.buffer,this.screen,32000).set(pixels);

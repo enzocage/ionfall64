@@ -3,7 +3,7 @@ const COLORS=[0x000000,0xffffff,0x813338,0x75cec8,0x8e3c97,0x56ac4d,0x2e2c9b,0xe
               0x8e5029,0x553800,0xc46c71,0x4a4a4a,0x7b7b7b,0xa9ff9f,0x706deb,0xb2b2b2];
 const PALETTE=Uint32Array.from(COLORS,c=>0xff000000|((c&255)<<16)|(c&0xff00)|(c>>>16));
 const PAL_TIME=1000*312*63/985248,TICK=1000/120;
-const labels={studio:'SID-Studio',title:'Ionfall 64',setup:'Arena',play:'Spiel',pause:'Pause',help:'Steuerung',
+const labels={library:'PK3-Daten',studio:'SID-Studio',title:'Ionfall 64',setup:'Arena',play:'Spiel',pause:'Pause',help:'Steuerung',
   rules:'Spielregeln',options:'Optionen',result:'Ergebnis',boot:'C64 wird geladen',replay:'Replay',off:'Aus'};
 
 class Console64 {
@@ -18,6 +18,7 @@ class Console64 {
     this.cfg=preferences();
     this.keys=new Set();this.pad=new Joypad();
     this.last=0;this.lastDraw=0;this.acc=0;
+    this.converting=false;this.loadNote='';this.loadError=false;
     this.playedIntro=false;this.song=null;
     this.songError='';this.errorUntil=0;
     this.fps=0;this.samples=0;this.renderTime=0;
@@ -79,6 +80,28 @@ class Console64 {
     this.songError='';
     this.audio.post({song});
     this.dirty=true;this.announce();
+  }
+  async loadPaks(files){
+    if(!files.length||this.converting)return;
+    this.converting=true;this.loadError=false;
+    const progress=msg=>{
+      this.loadNote=msg;this.dirty=true;
+      if(this.state==='library')$('announce').textContent=msg;
+    };
+    try{
+      progress('LESE ARCHIV');
+      const result=await ingestMaps(this.game,files,progress);
+      if(result.first!==null)this.cfg.map=result.first;
+      this.apply();
+      this.menu.previewMap=-1;
+      if(this.state==='library')this.menu.index=1;
+      const msg=result.errors.length?result.errors.length+' uBERSPRUNGEN':
+        result.count+' KARTEN + '+result.tiles+' TEX';
+      progress(msg);
+    }catch(error){
+      this.loadError=true;
+      progress(error.message?.length<24?error.message:'ARCHIV NICHT LESBAR');
+    }finally{this.converting=false;}
   }
   async openSong(file){
     if(!file)return;
@@ -158,7 +181,7 @@ class Console64 {
   }
   back(){
     const page=this.state;
-    if(page==='off')return;
+    if(page==='off'||(page==='library'&&this.converting))return;
     if(page==='studio'){this.switchTo(...this.studioParent);return;}
     if(page==='play'||page==='replay'){this.pause();return;}
     if(page==='pause'){this.resume();return;}
@@ -168,9 +191,10 @@ class Console64 {
     const to=this.menu.back;
     let item=0;
     if(page==='setup')item=1;
+    if(page==='library'&&to==='setup')item=0;
     if(page==='options')item=2;
     if(page==='help'||page==='rules')item=3;
-    this.switchTo(to,to==='pause'?'title':to,item);
+    this.switchTo(to,(to==='pause'||to==='setup')?'title':to,item);
     this.audio.event(19);
   }
   row(offset){
@@ -181,6 +205,7 @@ class Console64 {
     this.dirty=true;
   }
   activate(dir=1){
+    if(this.converting)return;
     const row=this.menu.selected;
     if(!row)return;
     if(row.key==='track'){
@@ -197,6 +222,8 @@ class Console64 {
     }
     this.audio.event(18);
     switch(row.key){
+      case 'library':this.switchTo('library',this.state);break;
+      case 'openMap':$('mapFile').click();break;
       case 'sid':$('sidFile').click();break;
       case 'resetSong':this.chooseSong(null);break;
       case 'studio':this.studio();break;

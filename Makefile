@@ -57,3 +57,9 @@ dist/null-orbit.sid: tools/sid.mjs build/song.prg build/sid.labels | dist
 
 test: all check
 	python3 tests/offline.py
+
+.PHONY: personal
+personal: all classic
+	node tools/maps.mjs "$(ARCHIVE)"
+	mkdir -p dist/private
+	node tools/build.mjs --private
