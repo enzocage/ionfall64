@@ -1,5 +1,6 @@
 class Engine {
   constructor(module, atlas) {
+    this.atlas=atlas;this.maps=[];this.tiles=new Map();
     const e=this.e=new WebAssembly.Instance(module).exports;
     e.__wasm_call_ctors?.();
     this.packet=e.blood_alloc(10000,16);
@@ -13,7 +14,20 @@ class Engine {
     if (!this.handle) throw Error('Blood: invalid atlas');
   }
   start(map,mode,skill,bots,limit,seed) {
-    this.e.ion_start(this.handle,map,mode,skill,bots,limit,seed);
+    if(map<6){this.e.ion_start(this.handle,map,mode,skill,bots,limit,seed);return;}
+    const pack=this.maps[map-6];
+    if(!pack)throw Error('KARTE FEHLT');
+    const ink=tileBank(pack,this.atlas,this.tiles);
+    const e=this.e,raw=pack.bytes;
+    const ptr=e.blood_alloc(raw.length,16),tx=e.blood_alloc(ink.length,16);
+    try{
+      new Uint8Array(e.memory.buffer,ptr,raw.length).set(raw);
+      new Uint8Array(e.memory.buffer,tx,ink.length).set(ink);
+      if(!e.ion_map(this.handle,ptr,pack.n,ptr+4*pack.n,raw.length-4*pack.n,tx,ink.length,
+        mode,skill,bots,limit,seed))throw Error('KARTE UNGuLTIG');
+    }finally{
+      e.blood_free(tx,ink.length);e.blood_free(ptr,raw.length);
+    }
   }
   tick(flags,weapon,turn,tilt,forward,side,other=null) {
     if(other)this.e.ion_second(this.handle,...other);

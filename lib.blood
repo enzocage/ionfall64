@@ -117,3 +117,14 @@ pub fn status(handle: u64, mut out: [i32]) {
     }
     let _ = std.hot.try_box_put(handle, move g)
 }
+
+@export("ion_map")
+pub fn load_scene(handle: u64, data: [f32], light: [u8], tiles: [u8],
+    mode: u32, skill: u32, bots: u32, limit: i32, seed: u32) -> i32 {
+    if !valid_scene(data, light, tiles) { return 0 }
+    let .Some(g) = std.hot.try_box_take<Game>(handle) else { return 0 }
+    let (a, nav) = unpack_scene(data, light, tiles)
+    g.battle = from_arena(move a, move nav, mode % 4, skill % 3, bots, std.num.clamp(limit, 1, 99), seed.to_u64())
+    let _ = std.hot.try_box_put(handle, move g)
+    1
+}

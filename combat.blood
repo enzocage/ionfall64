@@ -86,11 +86,16 @@ priv fn spawn(start: Start, mode: u32) -> Fighter {
 priv fn new_match(map_id: u32, mode: u32, skill: u32, bots: u32, limit: i32, seed: u64) -> Match {
     let arena = level(map_id)
     let nav = survey(arena)
+    from_arena(move arena, move nav, mode, skill, bots, limit, seed)
+}
+
+priv fn from_arena(move arena: Arena, move nav: Routes, mode: u32, skill: u32, bots: u32, limit: i32, seed: u64) -> Match {
+    let map_id = arena.theme
     let roster = Vec.new<Fighter>()
     let count = if mode == 1 || mode == SPLIT { 2u64 } else { std.num.clamp(bots, 1, 5).to_u64() + 1 }
     for i in 0..count {
-        let pos = if mode == SPLIT && map_id == 0 && i == 1 { 6u64 } else { i }
-        let f = spawn(arena.starts[pos], mode)
+        let pos = if mode == SPLIT && map_id == 0 && !arena.mesh.active && i == 1 { 6u64 } else { i }
+        let f = spawn(arena.starts[pos % arena.starts.len()], mode)
         f.think = 6 * i.to_i32()
         f.roam = (i + 3) % arena.drops.len()
         if mode == SPLIT {

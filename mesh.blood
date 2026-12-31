@@ -1,0 +1,204 @@
+namespace ionfall64
+
+// A compiled world contains two different hierarchies. Surface triangles
+// are for drawing. Convex solid and player-clip brushes are for physics.
+@derive(Copy)
+priv struct Bounds {
+    lo: math.Vec3 = math.Vec3.ZERO
+    hi: math.Vec3 = math.Vec3.ZERO
+}
+
+@derive(Copy)
+priv struct Branch {
+    bounds: Bounds
+    skip: u64
+    start: u64
+    end: u64
+}
+
+@derive(Copy)
+priv struct Corner {
+    p: math.Vec3
+    u: f32
+    v: f32
+    s: f32
+    t: f32
+}
+
+@derive(Copy)
+priv struct Triangle {
+    a: u64
+    b: u64
+    c: u64
+    tile: u64
+    light: i32
+    effect: u32
+    mover: u64
+}
+
+@derive(Copy)
+priv struct ClipPlane {
+    normal: math.Vec3
+    dist: f32
+    player: f32
+}
+
+@derive(Copy)
+priv struct Hull {
+    bounds: Bounds
+    start: u64
+    end: u64
+    solid: bool
+    mover: u64
+}
+
+priv struct Motor {
+    bounds: Bounds
+    travel: math.Vec3
+    kind: u32
+    period: f32
+    phase: f32
+    offset: math.Vec3 = math.Vec3.ZERO
+    progress: f32 = 0.0
+    hold: i32 = 0
+}
+
+@derive(Copy)
+priv struct Danger {
+    bounds: Bounds
+    damage: i32
+}
+
+priv struct Mesh {
+    active: bool = false
+    bottom: f32 = -5.3
+    preview: Start = Start { p: math.Vec3.ZERO, yaw: 0.0 }
+    tilt: f32 = 0.0
+    vertices: Vec<Corner> = []
+    tris: Vec<Triangle> = []
+    draw: Vec<Branch> = []
+    planes: Vec<ClipPlane> = []
+    hulls: Vec<Hull> = []
+    solid: Vec<Branch> = []
+    motors: Vec<Motor> = []
+    danger: Vec<Danger> = []
+    tiles: Vec<u8> = []
+    light: Vec<u8> = []
+}
+
+priv fn triple(v: [f32], i: u64) -> math.Vec3 {
+    math.Vec3.new(v[i], v[i + 1], v[i + 2])
+}
+
+priv fn bounds(v: [f32], i: u64) -> Bounds {
+    Bounds { lo: triple(v, i), hi: triple(v, i + 3) }
+}
+
+priv fn branch(v: [f32], i: u64) -> Branch {
+    let first = v[i + 7].to_u64()
+    Branch { bounds: bounds(v, i), skip: v[i + 6].to_u64(), start: first, end: first + v[i + 8].to_u64() }
+}
+
+priv fn offset(mesh: Mesh, motor: u64) -> math.Vec3 {
+    if motor == 0 { math.Vec3.ZERO } else { mesh.motors[motor - 1].offset }
+}
+
+priv fn overlaps(p: math.Vec3, b: Bounds, radius: f32, height: f32) -> bool {
+    p.x + radius > b.lo.x && p.x - radius < b.hi.x &&
+    p.z + radius > b.lo.z && p.z - radius < b.hi.z && p.y < b.hi.y && p.y + height > b.lo.y
+}
+
+// The header, widths and order match SCENE_LAYOUT in web/levels.js.
+priv const STRIDES: [u64; 14] = [7, 7, 9, 4, 10, 9, 12, 4, 4, 12, 13, 7, 3, 12]
+
+priv fn valid_scene(v: [f32], light: [u8], tiles: [u8]) -> bool {
+    if v.len() < 25 || v[0] != 64.0 || v[1] != 1.0 || v[2] < 0.0 || v[2] >= 6.0 { return false }
+    if v[4] * 4096.0 != tiles.len().to_f32() || v[5] != light.len().to_f32() { return false }
+    let size: u64 = 25
+    for j in 0..14u64 {
+        let n = v[j + 11]
+        if n < 0.0 || n > 2000000.0 || n.floor() != n { return false }
+        size += n.to_u64() * STRIDES[j]
+    }
+    size == v.len() && v[18] > 0.0 && v[19] > 0.0 && v[24] > 0.0 && v[24] < 65535.0
+}
+
+priv fn unpack_scene(v: [f32], light: [u8], tiles: [u8]) -> (Arena, Routes) {
+    let mesh = Mesh { active: true, bottom: v[3], preview: Start { p: triple(v, 6), yaw: v[9] }, tilt: v[10],
+        tiles: tiles.to_vec(), light: light.to_vec() }
+    let i: u64 = 25
+    mesh.vertices = Vec.with_capacity(v[11].to_u64())
+    for _ in 0..v[11].to_u64() {
+        mesh.vertices.push(Corner { p: triple(v, i), u: v[i + 3], v: v[i + 4], s: v[i + 5], t: v[i + 6] })
+        i += 7
+    }
+    mesh.tris = Vec.with_capacity(v[12].to_u64())
+    for _ in 0..v[12].to_u64() {
+        mesh.tris.push(Triangle { a: v[i].to_u64(), b: v[i + 1].to_u64(), c: v[i + 2].to_u64(),
+            tile: v[i + 3].to_u64() * 4096, light: v[i + 4].to_i32(), effect: v[i + 5].to_u32(),
+            mover: v[i + 6].to_u64() })
+        i += 7
+    }
+    for _ in 0..v[13].to_u64() {
+        mesh.draw.push(branch(v, i))
+        i += 9
+    }
+    mesh.planes = Vec.with_capacity(v[14].to_u64())
+    for _ in 0..v[14].to_u64() {
+        let n = triple(v, i)
+        let d = v[i + 3]
+        let support = RADIUS * (n.x.abs() + n.z.abs()) - n.y.min(0.0) * HEIGHT
+        mesh.planes.push(ClipPlane { normal: n, dist: d, player: d + support })
+        i += 4
+    }
+    for _ in 0..v[15].to_u64() {
+        let start = v[i + 6].to_u64()
+        mesh.hulls.push(Hull { bounds: bounds(v, i), start, end: start + v[i + 7].to_u64(),
+            solid: v[i + 8] > 0.0, mover: v[i + 9].to_u64() })
+        i += 10
+    }
+    for _ in 0..v[16].to_u64() {
+        mesh.solid.push(branch(v, i))
+        i += 9
+    }
+    for _ in 0..v[17].to_u64() {
+        mesh.motors.push(Motor { bounds: bounds(v, i), travel: triple(v, i + 6), kind: v[i + 9].to_u32(),
+            period: v[i + 10], phase: v[i + 11] })
+        i += 12
+    }
+    let a = Arena { theme: v[2].to_u32(), blocks: [], drops: [], pads: [], starts: [], gates: [], torches: [],
+        mesh: move mesh }
+    for _ in 0..v[18].to_u64() {
+        a.starts.push(Start { p: triple(v, i), yaw: v[i + 3] })
+        i += 4
+    }
+    for _ in 0..v[19].to_u64() {
+        a.drops.push(Pickup { p: triple(v, i), kind: v[i + 3].to_u64() })
+        i += 4
+    }
+    for _ in 0..v[20].to_u64() {
+        a.pads.push(Pad { p: triple(v, i), kick: triple(v, i + 3), trigger: bounds(v, i + 6) })
+        i += 12
+    }
+    for _ in 0..v[21].to_u64() {
+        a.gates.push(Gate { p: triple(v, i), dest: triple(v, i + 3), heading: v[i + 6], trigger: bounds(v, i + 7) })
+        i += 13
+    }
+    for _ in 0..v[22].to_u64() {
+        a.mesh.danger.push(Danger { bounds: bounds(v, i), damage: v[i + 6].to_i32() })
+        i += 7
+    }
+    for _ in 0..v[23].to_u64() {
+        a.torches.push(triple(v, i))
+        i += 3
+    }
+    let size = v[24].to_u64()
+    let grid = Vec.with_capacity<Node>(size)
+    for _ in 0..size {
+        let node = Node { p: triple(v, i), valid: true }
+        for j in 0..v[i + 3].to_u64() { link(mut node, v[i + 4 + j].to_u64()) }
+        grid.push(node)
+        i += 12
+    }
+    (move a, Routes { grid, queue: Vec.with_capacity(size), prev: Vec.filled(size, NO_NODE) })
+}

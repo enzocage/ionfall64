@@ -36,6 +36,7 @@ priv struct Pickup {
 priv struct Pad {
     p: math.Vec3
     kick: math.Vec3
+    trigger: Bounds = Bounds {}
 }
 
 @derive(Copy)
@@ -49,6 +50,7 @@ priv struct Gate {
     p: math.Vec3
     dest: math.Vec3
     heading: f32
+    trigger: Bounds = Bounds {}
 }
 
 priv struct Arena {
@@ -60,6 +62,7 @@ priv struct Arena {
     gates: Vec<Gate>
     torches: Vec<math.Vec3>
     open: bool = false
+    mesh: Mesh = Mesh {}
 }
 
 priv fn block(mut a: Arena, x: f32, z: f32, w: f32, d: f32, bottom: f32, top: f32, face: u64, lid: u64) {
