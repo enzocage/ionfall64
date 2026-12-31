@@ -21,7 +21,7 @@ const materials=new Set();
 for(const m of game.maps){
   const bytes=board.get(m.address,m.size);
   const fields=new Float32Array(bytes.buffer,0,m.n);
-  assert.deepEqual([...fields.slice(0,3)],[64,2,m.theme]);
+  assert.deepEqual([...fields.slice(0,3)],[64,3,m.theme]);
   assert.equal(fields[4],m.names.length);
   assert.equal(fields[5]+4*m.n,bytes.length);
   assert.deepEqual([...fields.slice(11,26)],m.counts);
@@ -29,6 +29,13 @@ for(const m of game.maps){
   assert.ok(m.counts[1]>5000 && m.counts[7]>=10 && m.counts[13]>1500);
   assert.equal(26+Object.values(SCENE_LAYOUT).reduce((s,w,k)=>s+w*m.counts[k],0),m.n);
   for(const name of m.names)materials.add(name);
+  if(m.id==='pro-q3dm6'){
+    const start=26+Object.values(SCENE_LAYOUT).slice(0,8).reduce((s,w,k)=>s+w*m.counts[k],0);
+    const drops=Array.from({length:m.counts[8]},(_,k)=>fields.slice(start+6*k,start+6*k+6));
+    const at=drops.filter(d=>d[0]===10&&d[2]===6&&d[3]===1);
+    assert.deepEqual(at.map(d=>[d[4],d[5]]),[[1,1800],[2,0]]);
+    for(const family of [1,2])assert.equal(at.filter(d=>d[4]&family).length,1);
+  }
   if(m.id==='q3tourney6_ctf'){
     assert.equal(m.counts[14],2);
     assert.deepEqual([...fields.slice(-6)].map(n=>Math.round(n*100)),[4000,0,1000,-6200,0,1000]);

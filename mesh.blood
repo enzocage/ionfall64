@@ -110,10 +110,10 @@ priv fn overlaps(p: math.Vec3, b: Bounds, radius: f32, height: f32) -> bool {
 }
 
 // The header, widths and order match SCENE_LAYOUT in web/levels.js.
-priv const STRIDES: [u64; 15] = [7, 7, 9, 4, 10, 9, 12, 4, 4, 12, 13, 7, 3, 12, 3]
+priv const STRIDES: [u64; 15] = [7, 7, 9, 4, 10, 9, 12, 4, 6, 12, 13, 7, 3, 12, 3]
 
 priv fn valid_scene(v: [f32], light: [u8], tiles: [u8]) -> bool {
-    if v.len() < 26 || v[0] != 64.0 || v[1] != 2.0 || v[2] < 0.0 || v[2] >= 6.0 { return false }
+    if v.len() < 26 || v[0] != 64.0 || v[1] != 3.0 || v[2] < 0.0 || v[2] >= 6.0 { return false }
     if v[4] * 4096.0 != tiles.len().to_f32() || v[5] != light.len().to_f32() { return false }
     let size: u64 = 26
     for j in 0..15u64 {
@@ -124,7 +124,7 @@ priv fn valid_scene(v: [f32], light: [u8], tiles: [u8]) -> bool {
     size == v.len() && v[18] > 0.0 && v[19] > 0.0 && v[24] > 0.0 && v[24] < 65535.0
 }
 
-priv fn unpack_scene(v: [f32], light: [u8], tiles: [u8]) -> (Arena, Routes) {
+priv fn unpack_scene(v: [f32], light: [u8], tiles: [u8], mode: u32) -> (Arena, Routes) {
     let mesh = Mesh { active: true, bottom: v[3], preview: Start { p: triple(v, 6), yaw: v[9] }, tilt: v[10],
         tiles: tiles.to_vec(), light: light.to_vec() }
     let i: u64 = 26
@@ -173,10 +173,16 @@ priv fn unpack_scene(v: [f32], light: [u8], tiles: [u8]) -> (Arena, Routes) {
         a.starts.push(Start { p: triple(v, i), yaw: v[i + 3] })
         i += 4
     }
+    let family: u32 = if mode >= FLAGS { 2 } else { 1 }
     for _ in 0..v[19].to_u64() {
-        a.drops.push(Pickup { p: triple(v, i), kind: v[i + 3].to_u64() })
-        i += 4
+        if (v[i + 4].to_u32() & family) != 0 {
+            a.drops.push(Pickup { p: triple(v, i), kind: v[i + 3].to_u64(), interval: v[i + 5].to_i32() })
+        }
+        i += 6
     }
+    // A map containing exclusively items from the other ruleset still
+    // needs a valid fallback destination for roaming opponents.
+    if a.drops.is_empty() { a.drops.push(Pickup { p: a.starts[0].p, kind: MED, respawn: -1 }) }
     for _ in 0..v[20].to_u64() {
         a.pads.push(Pad { p: triple(v, i), kick: triple(v, i + 3), trigger: bounds(v, i + 6) })
         i += 12

@@ -53,7 +53,7 @@ priv fn collect(mut m: Match, who: u64) {
             m.fighters[who].ammo[d.kind] = std.num.min(32, count + AMMO[d.kind])
             if count == 0 { m.fighters[who].gun = d.kind }
         }
-        m.arena.drops[k].respawn = if d.kind == BOOST { 3480 } else { 1320 }
+        m.arena.drops[k].respawn = if d.interval != 0 { d.interval } else if d.kind == BOOST { 3480 } else { 1320 }
         if who == 0 { notify_pickup(mut m, d.kind) }
         sound(mut m, if d.kind == BOOST { 15 } else { 14 }, d.p, 0.85)
         sparks(mut m, d.p, if d.kind == MED { 10 } else { 3 }, 12, 3.5)

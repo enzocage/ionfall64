@@ -30,6 +30,7 @@ priv struct Pickup {
     p: math.Vec3
     kind: u64
     respawn: i32 = 0
+    interval: i32 = 0
 }
 
 @derive(Copy)

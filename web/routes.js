@@ -82,7 +82,11 @@ function compileEntities(scene,bsp){
       const p=qorigin(ent.origin),y=ground(p,.11,.34);
       if(isFinite(y)&&!(ent.spawnflags&1))p[1]=y+.005;
       else p[1]-=.3;
-      drops.push([...p,classOf[kind]]);
+      // The same origin may hold distinct FFA and team variants.
+      const modes=(+ent.notfree?0:1)|(+ent.notteam?0:2);
+      const wait=Number(ent.wait)||0;
+      const delay=wait<0?-1:Math.round(Math.min(wait,3600)*120);
+      if(modes)drops.push([...p,classOf[kind],modes,delay]);
     }
     if(!['trigger_push','trigger_teleport','trigger_hurt'].includes(kind))continue;
     const model=models[Number(ent.model?.slice(1))];
