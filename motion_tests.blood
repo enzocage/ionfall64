@@ -93,3 +93,18 @@ test "teleport, lava timer, void and knockback points" {
     surface(mut m, 1)
     assert m.fighters[1].dead > 0 && m.fighters[0].frags == 0
 }
+
+test "bots steer away from the hull edge and molten trough without arresting a knockback" {
+    let a = level(4)
+    let f = Fighter { p: math.Vec3.new(0.0, 0.0, -13.1), v: math.Vec3.X.scale(6.6) }
+    for _ in 0..390u64 {
+        let wish = dodge(a, f, math.Vec3.X)
+        let _ = walk(mut f, a, wish, false, 6.6)
+        assert f.p.y >= 0.0
+    }
+    let air = Fighter { p: math.Vec3.new(8.9, 0.1, -13.2), v: math.Vec3.X.scale(11.0), ground: false }
+    assert dodge(a, air, math.Vec3.X) == math.Vec3.X
+    let lava = level(5)
+    let near = Fighter { p: math.Vec3.new(3.35, 0.0, 0.0) }
+    assert dodge(lava, near, math.Vec3.X) != math.Vec3.X
+}

@@ -122,3 +122,23 @@ priv fn waypoint(mut nav: Routes, start: math.Vec3, end: math.Vec3) -> math.Vec3
     }
     nav.grid[next].p
 }
+
+// Look one braking distance ahead while strafing on a suspended deck.
+// The decision changes only the desired direction. The same air control,
+// friction and weapon impulses still apply to every fighter.
+priv fn safe_deck(a: Arena, p: math.Vec3) -> bool {
+    let q = p.add(math.Vec3.Y.scale(0.42))
+    floor_at(a, q) >= 0.0
+}
+
+priv fn dodge(a: Arena, f: Fighter, dir: math.Vec3) -> math.Vec3 {
+    if !f.ground || (!a.open && a.theme != 5) { return dir }
+    let momentum = math.Vec3.new(f.v.x, 0.0, f.v.z)
+    let next = f.p.add(momentum.scale(0.07))
+    if safe_deck(a, next.add(dir.scale(0.6))) { return dir }
+    let across = math.Vec3.Y.cross(dir).scale(f.strafe)
+    for way in [across, across.scale(-1.0), dir.scale(-1.0)] {
+        if safe_deck(a, next.add(way.scale(0.75))) { return way }
+    }
+    momentum.normalize_or_zero().scale(-1.0)
+}

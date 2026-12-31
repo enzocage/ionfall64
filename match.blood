@@ -179,8 +179,9 @@ priv fn ai(mut m: Match, who: u64) {
     if f.focus > 0 { f.focus -= 1 }
     let d = f.walk_to.sub(f.p)
     let flat = math.Vec3.new(d.x, 0.0, d.z)
-    let jump = f.ground && (d.y > 0.5 || m.rng.unit_f32() < 0.0016)
-    let wish = if f.launch > 0 { math.Vec3.ZERO } else { flat.normalize_or_zero() }
+    let room = !m.arena.open && m.arena.theme != 5
+    let jump = f.ground && (d.y > 0.5 || (room && m.rng.unit_f32() < 0.0016))
+    let wish = if f.launch > 0 { math.Vec3.ZERO } else { dodge(m.arena, f, flat.normalize_or_zero()) }
     let event = walk(mut f, m.arena, wish, jump, 4.3 + m.skill.to_f32() * 1.25)
     if event == 9 { sound(mut m, event, f.p, 0.78) }
     let shooting = f.target != who && f.focus == 0 && f.delay == 0 && f.think >= 0
